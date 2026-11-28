@@ -1,0 +1,19 @@
+{
+  "design": {
+    "wavelength": 6.33e-7,
+    "n_mask": 32,
+    "dx": 1e-5,
+    "w_in": 8e-5,
+    "z": 2e-3,
+    "targets": {
+      "top-hat": {"kind": "disc", "radius": 6e-5},
+      "two-spots": {"kind": "spots", "w_spot": 2e-5, "centres": [[-5e-5, 0.0], [5e-5, 0.0]]}
+    },
+    "seeds": [0, 1],
+    "tuning_seed": 100,
+    "learning_rates": [0.1, 0.3],
+    "iterations": 30,
+    "checkpoints": [25, 30],
+    "recheck_pad": 4
+  }
+}
