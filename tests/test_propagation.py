@@ -59,8 +59,9 @@ def test_refinement_converges_faster_than_any_power(live):
     errors = [r["rel_l2"] for r in rows]
     assert all(b < a for a, b in itertools.pairwise(errors))
     assert errors[-1] < 1e-14
-    orders = [r["observed_order"] for r in rows[1:]]
-    assert orders[-1] > 20  # no fixed order: spectral convergence
+    orders = [r["observed_order"] for r in rows[1:] if r["observed_order"] is not None]
+    assert all(b > a for a, b in itertools.pairwise(orders))  # no fixed order: spectral convergence
+    assert orders[-1] > 5
     for r in rows:
         if r["spectrum_at_nyquist"] > 1e-10:
             assert 0.3 < r["rel_l2"] / r["spectrum_at_nyquist"] < 1

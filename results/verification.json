@@ -180,7 +180,7 @@
     "w0_over_dx": 5.0,
     "rel_l2": 4.705288509177424e-16,
     "spectrum_at_nyquist": 1.623801498093484e-27,
-    "observed_order": 27.484988143390716
+    "observed_order": null
    }
   ]
  },

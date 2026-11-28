@@ -19,9 +19,10 @@ def rel_l2(a, b) -> float:
     return float(np.linalg.norm(a - b) / np.linalg.norm(b))
 
 
-def observed_orders(errors):
+def observed_orders(errors, floor: float = 1e-13):
+    """log2 of successive error ratios; None where an error is at round-off level and the ratio means nothing."""
     e = np.asarray(errors, dtype=float)
-    return [None] + [float(np.log2(e[i - 1] / e[i])) for i in range(1, len(e))]
+    return [None] + [float(np.log2(e[i - 1] / e[i])) if e[i] > floor else None for i in range(1, len(e))]
 
 
 def gaussian_free_space(c: dict, wavelength: float) -> dict:
