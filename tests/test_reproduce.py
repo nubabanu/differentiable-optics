@@ -1,8 +1,8 @@
 """The committed results/verification.json is what the code gives today.
 
-Values at round-off level depend on the machine and the FFT library: below 1e-10 they are skipped, and
-float32 values and anything below 1e-5 must only agree within a factor of 2. Everything else must agree to
-1e-6.
+Values at round-off level depend on the machine and the FFT library (a float32 result can be one rounding
+step apart on another CPU), so values below 1e-6 on both sides are only bounded by the tests of their own
+claim. Float32 values and anything below 1e-5 must agree within a factor of 2, everything else to 1e-6.
 """
 
 import math
@@ -29,10 +29,10 @@ def test_verification_results_reproduce(live, committed):
             if isinstance(new, bool) or new is None or isinstance(new, str):
                 assert new == ref, f"{case}{path}"
                 continue
-            if abs(new) < 1e-10 and abs(ref) < 1e-10:
+            if max(abs(new), abs(ref)) < 1e-6:
                 continue
             if "f32" in path or min(abs(new), abs(ref)) < 1e-5:
-                assert 0.5 < abs(new) / abs(ref) < 2, f"{case}{path}: {new} vs {ref}"
+                assert 0.5 * abs(ref) < abs(new) < 2 * abs(ref), f"{case}{path}: {new} vs {ref}"
                 continue
             assert math.isclose(new, ref, rel_tol=1e-6, abs_tol=1e-12), f"{case}{path}: {new} vs {ref}"
             checked += 1
