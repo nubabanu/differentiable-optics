@@ -1,6 +1,7 @@
 """Write the results section of README.md from results/*.json and configs/full.json.
 
-Everything between the two markers is generated. With --check, exit 1 if the README differs from what the
+Everything between the two results markers is generated, and so is the short answer between the two answer
+markers at the top. With --check, exit 1 if the README differs from what the
 result files give. scripts/recount.py checks that the hand-written rest of the README holds no numbers.
 """
 
@@ -12,6 +13,8 @@ from pathlib import Path
 import numpy as np
 
 BEGIN, END = "<!-- results:begin -->", "<!-- results:end -->"
+ANSWER_BEGIN, ANSWER_END = "<!-- answer:begin -->", "<!-- answer:end -->"
+CI = "https://github.com/zuhalsicim/differentiable-optics/actions/workflows/ci.yml"
 
 
 def f(x, digits=3) -> str:
@@ -37,6 +40,29 @@ def um(x) -> str:
 
 def mm(x) -> str:
     return f"{x * 1e3:.4g} mm"
+
+
+def answer(v: dict, d: dict) -> str:
+    """The short answer at the top of the README, from the same files as the results section."""
+    f64 = [r["f64"] for r in v["gaussian"]["rows"]]
+    th = d["targets"]["top-hat"]
+    n_s = th["paired"]["eta"]["of"]
+
+    def med(x):
+        return float(np.median(x))
+
+    return (
+        "Can I write a wave-optics simulator in JAX that is right to round-off, and is its gradient worth having?\n"
+        "Yes to both, while the sampling conditions hold. Against the exact Gaussian beam the propagator is off by\n"
+        f"at most {f(max(r['field_rel_l2'] for r in f64))} in float64 (relative L2 error), and where the sampling "
+        "conditions fail, the error\nis the size the theory predicts. Designing a top-hat phase mask with jax.grad "
+        f"brings the RMS error inside the\ntarget to {f(med(th['adam']['final_err']))}, against "
+        f"{f(med(th['gs']['final_err']))} for Gerchberg-Saxton (medians over {n_s} starts, lower in "
+        f"{th['paired']['err']['adam_better']} of {n_s}).\nGerchberg-Saxton still puts slightly more light into the "
+        f"target, {pct(med(th['gs']['final_eta']))} against {pct(med(th['adam']['final_eta']))}, and gets\nthere "
+        "sooner. Every number in this file is written from [`results/`](results/) by `scripts/make_tables.py`,\n"
+        f"and [CI]({CI}) recomputes every case and checks that the file and the results agree."
+    )
 
 
 def render(v: dict, d: dict, cfg: dict) -> str:
@@ -334,6 +360,10 @@ def main() -> None:
     head, rest = readme.split(BEGIN)
     _, tail = rest.split(END)
     new = f"{head}{BEGIN}\n{block}\n{END}{tail}"
+    if ANSWER_BEGIN in new:
+        top, rest = new.split(ANSWER_BEGIN, 1)
+        _, bottom = rest.split(ANSWER_END, 1)
+        new = f"{top}{ANSWER_BEGIN}\n{answer(v, d)}\n{ANSWER_END}{bottom}"
     if args.check:
         if new != readme:
             print("README results section is out of date: run python scripts/make_tables.py")

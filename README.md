@@ -1,18 +1,29 @@
 # differentiable-optics
 
+[![ci](https://github.com/zuhalsicim/differentiable-optics/actions/workflows/ci.yml/badge.svg)](https://github.com/zuhalsicim/differentiable-optics/actions/workflows/ci.yml)
+
+<!-- answer:begin -->
 Can I write a wave-optics simulator in JAX that is right to round-off, and is its gradient worth having?
-I built one to find out. It propagates a scalar field through free space with the angular spectrum method
-(exact) and its paraxial Fresnel form, and through a graded-index medium by split-step. I checked each part
-against an exact answer. Then I used jax.grad to design phase masks that turn a Gaussian beam into a top-hat
-or two spots, and compared them with the classical Gerchberg-Saxton algorithm on the same targets and the
-same random starts.
+Yes to both, while the sampling conditions hold. Against the exact Gaussian beam the propagator is off by
+at most 8.43e-16 in float64 (relative L2 error), and where the sampling conditions fail, the error
+is the size the theory predicts. Designing a top-hat phase mask with jax.grad brings the RMS error inside the
+target to 0.0735, against 0.196 for Gerchberg-Saxton (medians over 10 starts, lower in 10 of 10).
+Gerchberg-Saxton still puts slightly more light into the target, 95.2 % against 93.1 %, and gets
+there sooner. Every number in this file is written from [`results/`](results/) by `scripts/make_tables.py`,
+and [CI](https://github.com/zuhalsicim/differentiable-optics/actions/workflows/ci.yml) recomputes every case and checks that the file and the results agree.
+<!-- answer:end -->
 
-In short, it matches exact solutions to round-off while the sampling conditions hold, and where they
-fail the error is the size the theory predicts. Gradient descent makes the shaped beam much more even than
-Gerchberg-Saxton does. Gerchberg-Saxton still puts slightly more light into the target and gets there sooner.
+To reproduce: `python -m scripts.run_verification` and `python -m scripts.run_design` write `results/`, then
+`python scripts/make_tables.py` rewrites this file. Everything runs on a CPU.
 
-Everything in the results section is written by `scripts/make_tables.py` from the files in `results/`. CI
-fails if the two disagree, and `scripts/recount.py` fails if a number appears anywhere else in this file.
+The simulator propagates a scalar field through free space with the angular spectrum method (exact) and its
+paraxial Fresnel form, and through a graded-index medium by split-step. I checked each part against an exact
+answer. Then I used jax.grad to design phase masks that turn a Gaussian beam into a top-hat or two spots, and
+compared them with the classical Gerchberg-Saxton algorithm on the same targets and the same random starts.
+
+Everything in the results section and in the answer above is written by `scripts/make_tables.py` from the
+files in `results/`. CI fails if the two disagree, and `scripts/recount.py` fails if a number appears
+anywhere else in this file.
 
 ## Results
 
@@ -168,7 +179,7 @@ The Adam rate was chosen per target from 0.01, 0.03, 0.1, 0.3, 1, 3 on one extra
 
 ## How to run
 
-Everything runs on a CPU. I have no GPU, so nothing here was measured on one.
+Everything runs on a CPU, and nothing here was measured on a GPU.
 
 ```
 python -m venv .venv

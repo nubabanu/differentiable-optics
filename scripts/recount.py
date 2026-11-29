@@ -1,4 +1,4 @@
-"""Check that every number in README.md sits in the generated results section.
+"""Check that every number in README.md sits in a generated section (the results, or the answer at the top).
 
 Outside the section, code blocks and inline code are skipped (commands and file names); any other number
 fails the check, so a figure cannot be typed into the prose by hand.
@@ -9,12 +9,17 @@ import sys
 from pathlib import Path
 
 BEGIN, END = "<!-- results:begin -->", "<!-- results:end -->"
+ANSWER_BEGIN, ANSWER_END = "<!-- answer:begin -->", "<!-- answer:end -->"
 NUMBER = re.compile(r"(?<![A-Za-z_\d.])\d+(?:[.,]\d+)?")
 
 
 def hand_written(readme: str) -> str:
     head, rest = readme.split(BEGIN)
     _, tail = rest.split(END)
+    if ANSWER_BEGIN in head:  # the short answer at the top is generated too
+        top, rest = head.split(ANSWER_BEGIN)
+        _, bottom = rest.split(ANSWER_END)
+        head = top + "\n" + bottom
     text = head + "\n" + tail
     text = re.sub(r"```.*?```", "", text, flags=re.S)
     return re.sub(r"`[^`]*`", "", text)
