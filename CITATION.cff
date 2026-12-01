@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use differentiable-optics, please cite it as below."
+type: software
+title: "differentiable-optics: JAX wave-optics simulator and gradient-optimized phase masks"
+abstract: >-
+  Angular-spectrum wave-optics simulator in JAX verified against analytical Gaussian beam solutions
+  (8.43e-16 relative error), designing diffractive top-hat phase masks via jax.grad that reach
+  0.0735 RMS error against 0.196 for Gerchberg-Saxton.
+authors:
+  - family-names: Karadavut
+    given-names: Zuhal
+    alias: zuhalsicim
+    orcid: "https://orcid.org/0009-0008-0228-3282"
+repository-code: "https://github.com/zuhalsicim/differentiable-optics"
+url: "https://zuhalsicimkaradavut.com/projects/differentiable-optics/"
+license: MIT
+keywords:
+  - jax
+  - differentiable-programming
+  - computational-optics
+  - fourier-optics
+  - scientific-computing

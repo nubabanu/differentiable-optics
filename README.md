@@ -2,6 +2,8 @@
 
 [![ci](https://github.com/zuhalsicim/differentiable-optics/actions/workflows/ci.yml/badge.svg)](https://github.com/zuhalsicim/differentiable-optics/actions/workflows/ci.yml)
 
+**Project page & proof:** [zuhalsicimkaradavut.com/projects/differentiable-optics](https://zuhalsicimkaradavut.com/projects/differentiable-optics/) · **Author:** [Zuhal Karadavut (Zuhal Sicim · @zuhalsicim)](https://zuhalsicimkaradavut.com)
+
 <!-- answer:begin -->
 Can I write a wave-optics simulator in JAX that is right to round-off, and is its gradient worth having?
 Yes to both, while the sampling conditions hold. Against the exact Gaussian beam the propagator is off by
