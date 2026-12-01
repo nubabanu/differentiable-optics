@@ -6,9 +6,11 @@ claim. Float32 values and anything below 1e-5 must agree within a factor of 2, e
 """
 
 import math
+from collections.abc import Iterator
+from typing import Any
 
 
-def _leaves(x, path=""):
+def _leaves(x: Any, path: str = "") -> Iterator[tuple[str, Any]]:
     if isinstance(x, dict):
         for k, v in x.items():
             yield from _leaves(v, f"{path}/{k}")
@@ -19,7 +21,7 @@ def _leaves(x, path=""):
         yield path, x
 
 
-def test_verification_results_reproduce(live, committed):
+def test_verification_results_reproduce(live: dict[str, Any], committed: dict[str, Any]) -> None:
     saved = committed["verification"]
     checked = 0
     for case, result in live.items():

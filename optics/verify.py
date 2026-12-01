@@ -3,39 +3,41 @@
 The tests call the same functions, so a claim in the README and its test check the same computation.
 """
 
-import time
+from collections.abc import Sequence
+from typing import Any
 
 import jax
 import jax.numpy as jnp
 import numpy as np
+import numpy.typing as npt
 
 from optics import beams, design, reference
 from optics.grid import Grid, crop, embed
-from optics.propagate import energy, propagate, split_step
+from optics.propagate import energy, propagate, split_step, transfer_function
 
 
-def rel_l2(a, b) -> float:
-    a, b = np.asarray(a), np.asarray(b)
-    return float(np.linalg.norm(a - b) / np.linalg.norm(b))
+def rel_l2(a: npt.ArrayLike, b: npt.ArrayLike) -> float:
+    arr_a, arr_b = np.asarray(a), np.asarray(b)
+    return float(np.linalg.norm(arr_a - arr_b) / np.linalg.norm(arr_b))
 
 
-def observed_orders(errors, floor: float = 1e-13):
+def observed_orders(errors: Sequence[float], floor: float = 1e-13) -> list[float | None]:
     """log2 of successive error ratios; None where an error is at round-off level and the ratio means nothing."""
-    e = np.asarray(errors, dtype=float)
-    return [None] + [float(np.log2(e[i - 1] / e[i])) if e[i] > floor else None for i in range(1, len(e))]
+    e = np.asarray(errors, dtype=np.float64)
+    return [None, *(float(np.log2(e[i - 1] / e[i])) if e[i] > floor else None for i in range(1, len(e)))]
 
 
-def gaussian_free_space(c: dict, wavelength: float) -> dict:
+def gaussian_free_space(c: dict[str, Any], wavelength: float) -> dict[str, Any]:
     """Paraxial (Fresnel) propagation of a Gaussian against the exact Gaussian beam, float64 and float32."""
     g = Grid(c["n"], c["dx"], wavelength)
-    w0 = c["w0"]
+    w0 = float(c["w0"])
     zr = beams.rayleigh_range(w0, wavelength)
     u0 = beams.gaussian(g, w0)
-    rows = []
+    rows: list[dict[str, Any]] = []
     for zeta in c["zeta"]:
-        z = zeta * zr
+        z = float(zeta * zr)
         exact = beams.gaussian(g, w0, z)
-        row = {"zeta": zeta, "z": z}
+        row: dict[str, Any] = {"zeta": zeta, "z": z}
         for name, dtype in (("f64", jnp.complex128), ("f32", jnp.complex64)):
             u = np.asarray(propagate(jnp.asarray(u0, dtype), g, z, "fresnel")).astype(complex)
             ax = beams.on_axis(u, g)
@@ -43,16 +45,16 @@ def gaussian_free_space(c: dict, wavelength: float) -> dict:
             row[name] = {
                 "field_rel_l2": rel_l2(u, exact),
                 "radius": w,
-                "radius_rel_err": abs(w / beams.beam_radius(w0, wavelength, z) - 1),
-                "on_axis_amp_rel_err": abs(abs(ax) * np.sqrt(1 + zeta**2) - 1),
+                "radius_rel_err": float(abs(w / float(beams.beam_radius(w0, wavelength, z)) - 1)),
+                "on_axis_amp_rel_err": float(abs(abs(ax) * np.sqrt(1 + zeta**2) - 1)),
                 "gouy": float(-np.angle(ax)),
-                "gouy_abs_err": abs(-np.angle(ax) - np.arctan(zeta)),
+                "gouy_abs_err": float(abs(-np.angle(ax) - np.arctan(zeta))),
             }
         row["radius_exact"] = float(beams.beam_radius(w0, wavelength, z))
         row["gouy_exact"] = float(np.arctan(zeta))
         rows.append(row)
     # The exact (angular spectrum) propagator against the same paraxial formula: the paraxial error itself.
-    theta = wavelength / (np.pi * w0)
+    theta = float(wavelength / (np.pi * w0))
     u = np.asarray(propagate(jnp.asarray(u0), g, zr, "asm"))
     return {
         "n": g.n,
@@ -63,17 +65,17 @@ def gaussian_free_space(c: dict, wavelength: float) -> dict:
         "theta": theta,
         "rows": rows,
         "asm_vs_paraxial_formula_at_zr": {
-            "on_axis_rel_dev": abs(beams.on_axis(u, g) * (1 + 1j) - 1),
+            "on_axis_rel_dev": float(abs(beams.on_axis(u, g) * (1 + 1j) - 1)),
             "predicted": reference.paraxial_deviation_leading_order(1.0, theta),
         },
     }
 
 
-def grid_refinement(c: dict, wavelength: float) -> dict:
+def grid_refinement(c: dict[str, Any], wavelength: float) -> dict[str, Any]:
     """Fixed window, finer and finer samples: error against the exact beam (Fresnel, float64)."""
-    w0, width = c["w0"], c["width"]
-    z = c["zeta"] * beams.rayleigh_range(w0, wavelength)
-    rows = []
+    w0, width = float(c["w0"]), float(c["width"])
+    z = float(c["zeta"] * beams.rayleigh_range(w0, wavelength))
+    rows: list[dict[str, Any]] = []
     for n in c["n"]:
         g = Grid(n, width / n, wavelength)
         u = np.asarray(propagate(jnp.asarray(beams.gaussian(g, w0)), g, z, "fresnel"))
@@ -92,12 +94,12 @@ def grid_refinement(c: dict, wavelength: float) -> dict:
     return {"w0": w0, "width": width, "zeta": c["zeta"], "rows": rows}
 
 
-def window_size(c: dict, wavelength: float) -> dict:
+def window_size(c: dict[str, Any], wavelength: float) -> dict[str, Any]:
     """Fixed samples, smaller and smaller windows: the error is the periodic copies of the beam."""
-    w0, dx = c["w0"], c["dx"]
-    z = c["zeta"] * beams.rayleigh_range(w0, wavelength)
+    w0, dx = float(c["w0"]), float(c["dx"])
+    z = float(c["zeta"] * beams.rayleigh_range(w0, wavelength))
     wz = float(beams.beam_radius(w0, wavelength, z))
-    rows = []
+    rows: list[dict[str, Any]] = []
     for n in c["n"]:
         g = Grid(n, dx, wavelength)
         u = np.asarray(propagate(jnp.asarray(beams.gaussian(g, w0)), g, z, "fresnel"))
@@ -118,12 +120,12 @@ def window_size(c: dict, wavelength: float) -> dict:
     return {"w0": w0, "dx": dx, "zeta": c["zeta"], "wz": wz, "rows": rows}
 
 
-def nonparaxial(c: dict) -> dict:
+def nonparaxial(c: dict[str, Any]) -> dict[str, Any]:
     """Exact angular spectrum on the grid against the quadrature reference, on the axis (dimensionless)."""
-    rows = []
+    rows: list[dict[str, Any]] = []
     for theta in c["theta"]:
         wavelength = 1.0
-        w0 = wavelength / (np.pi * theta)
+        w0 = float(wavelength / (np.pi * theta))
         g = Grid(c["n"], c["dx_over_w0"] * w0, wavelength)
         zr = beams.rayleigh_range(w0, wavelength)
         u0 = jnp.asarray(beams.gaussian(g, w0))
@@ -144,19 +146,20 @@ def nonparaxial(c: dict) -> dict:
                     "predicted_deviation": reference.paraxial_deviation_leading_order(zeta, theta),
                 }
             )
-    slope = {}
+    slope: dict[str, float] = {}
     for zeta in c["zeta"]:
         sel = [r for r in rows if r["zeta"] == zeta]
         t = np.log([r["theta"] for r in sel])
         d = np.log([r["paraxial_deviation"] for r in sel])
         slope[str(zeta)] = float(np.polyfit(t, d, 1)[0])
     # The widest beam angle again, on larger windows and on finer samples.
-    theta = max(c["theta"])
-    w0 = 1.0 / (np.pi * theta)
+    theta = float(max(c["theta"]))
+    w0 = float(1.0 / (np.pi * theta))
     zr = beams.rayleigh_range(w0, 1.0)
     ref = reference.on_axis_exact(1.0, theta)
-    windows = []
-    for n, dxw in [(m, c["dx_over_w0"]) for m in c["window_n"]] + [(2 * c["n"], c["dx_over_w0"] / 2)]:
+    windows: list[dict[str, Any]] = []
+    specs = [*((m, c["dx_over_w0"]) for m in c["window_n"]), (2 * c["n"], c["dx_over_w0"] / 2)]
+    for n, dxw in specs:
         g = Grid(n, dxw * w0, 1.0)
         ax = complex(beams.on_axis(np.asarray(propagate(jnp.asarray(beams.gaussian(g, w0)), g, zr, "asm")), g))
         windows.append(
@@ -171,30 +174,31 @@ def nonparaxial(c: dict) -> dict:
     }
 
 
-def energy_conservation(c: dict, wavelength: float) -> dict:
+def energy_conservation(c: dict[str, Any], wavelength: float) -> dict[str, Any]:
     """Energy before and after: unitary where every frequency propagates; exact evanescent loss otherwise."""
-    out = {"propagating": []}
+    propagating: list[dict[str, Any]] = []
+    out: dict[str, Any] = {"propagating": propagating}
     g = Grid(c["n"], c["dx"], wavelength)
     rng = np.random.default_rng(c["seed"])
-    u0 = beams.gaussian(g, c["w0"]) * np.exp(1j * rng.uniform(0, 2 * np.pi, (g.n, g.n)))
+    u0_np = beams.gaussian(g, c["w0"]) * np.exp(1j * rng.uniform(0, 2 * np.pi, (g.n, g.n)))
     out["all_propagating"] = bool(np.sqrt(2) / (2 * g.dx) < 1 / g.wavelength_medium)
     for method in ("asm", "fresnel"):
         for name, dtype in (("f64", jnp.complex128), ("f32", jnp.complex64)):
-            u = jnp.asarray(u0, dtype)
+            u = jnp.asarray(u0_np, dtype)
             e0 = float(energy(u))
             e1 = float(energy(propagate(u, g, c["z"], method)))
-            out["propagating"].append({"method": method, "dtype": name, "rel_change": abs(e1 / e0 - 1)})
+            propagating.append({"method": method, "dtype": name, "rel_change": abs(e1 / e0 - 1)})
 
     ev = c["evanescent"]
     lam = wavelength
     g = Grid(ev["n"], ev["dx_over_lambda"] * lam, lam)
-    w0 = ev["w0_over_lambda"] * lam
+    w0 = float(ev["w0_over_lambda"] * lam)
     u0 = jnp.asarray(beams.gaussian(g, w0))
     spec = np.abs(np.fft.fft2(np.asarray(u0))) ** 2 / g.n**2
     s = lam**2 * g.f2()
-    rows = []
+    rows: list[dict[str, Any]] = []
     for zl in ev["z_over_lambda"]:
-        z = zl * lam
+        z = float(zl * lam)
         e0 = float(energy(u0))
         e1 = float(energy(propagate(u0, g, z, "asm")))
         decay = np.where(s > 1, np.exp(-2 * g.k * z * np.sqrt(np.maximum(s - 1, 0))), 1.0)
@@ -216,7 +220,7 @@ def energy_conservation(c: dict, wavelength: float) -> dict:
     return out
 
 
-def band_edge(c: dict, wavelength: float) -> dict:
+def band_edge(c: dict[str, Any], wavelength: float) -> dict[str, Any]:
     """A field that fills the whole band (random phase per pixel) on the periodic grid, against the same
     field on a grid padded by c['pad'], cropped back. The plain Gaussian is run alongside for contrast."""
     g = Grid(c["n"], c["dx"], wavelength)
@@ -227,10 +231,10 @@ def band_edge(c: dict, wavelength: float) -> dict:
         "random_phase": amp * np.exp(1j * rng.uniform(0, 2 * np.pi, (g.n, g.n))),
         "plain_gaussian": amp.astype(complex),
     }
-    rows = []
+    rows: list[dict[str, Any]] = []
     for ratio in c["z_over_zc"]:
-        z = ratio * g.z_critical
-        row = {"z_over_zc": ratio, "z": z}
+        z = float(ratio * g.z_critical)
+        row: dict[str, Any] = {"z_over_zc": ratio, "z": z}
         for name, u0 in fields.items():
             small = np.asarray(propagate(jnp.asarray(u0), g, z, "asm"))
             ref_full = np.asarray(propagate(embed(jnp.asarray(u0), big.n), big, z, "asm"))
@@ -241,17 +245,17 @@ def band_edge(c: dict, wavelength: float) -> dict:
     return {"n": g.n, "dx": g.dx, "w": c["w"], "z_critical": g.z_critical, "pad": c["pad"], "rows": rows}
 
 
-def precision(c: dict, wavelength: float) -> dict:
+def precision(c: dict[str, Any], wavelength: float) -> dict[str, Any]:
     """float32 with the usual transfer function exp(i k z sqrt(1 - s)) against the cancellation-free one.
 
     Error = relative L2 difference of the intensity from the float64 result (cancellation-free form).
     """
     g = Grid(c["n"], c["dx"], wavelength)
     u0 = beams.gaussian(g, c["w0"])
-    rows = []
+    rows: list[dict[str, Any]] = []
     for z in c["z"]:
         ref = np.abs(np.asarray(propagate(jnp.asarray(u0, jnp.complex128), g, z, "asm"))) ** 2
-        row = {"z": z, "kz": 2 * np.pi * z / wavelength}
+        row: dict[str, Any] = {"z": z, "kz": float(2 * np.pi * z / wavelength)}
         for method in ("asm-naive", "asm"):
             for name, dtype in (("f64", jnp.complex128), ("f32", jnp.complex64)):
                 i = np.abs(np.asarray(propagate(jnp.asarray(u0, dtype), g, z, method)).astype(complex)) ** 2
@@ -260,16 +264,17 @@ def precision(c: dict, wavelength: float) -> dict:
     return {"n": g.n, "dx": g.dx, "w0": c["w0"], "rows": rows}
 
 
-def grin(c: dict, wavelength: float) -> dict:
+def grin(c: dict[str, Any], wavelength: float) -> dict[str, Any]:
     """Split-step through a parabolic-index medium against the exact Gaussian (ABCD) solution."""
-    n0, wm, w0 = c["n0"], c["w_mode"], c["w0"]
+    n0, wm, w0 = float(c["n0"]), float(c["w_mode"]), float(c["w0"])
     g = Grid(c["n"], c["dx"], wavelength, n0)
     gr = 2 / (g.k * wm**2)  # n = n0 (1 - gr^2 r^2 / 2) holds the mode of radius wm
     delta_n = -n0 * gr**2 * g.r2() / 2
-    z = c["z_over_quarter_period"] * np.pi / (2 * gr)
+    z = float(c["z_over_quarter_period"] * np.pi / (2 * gr))
     u0 = jnp.asarray(beams.gaussian(g, w0))
     exact = beams.gaussian(g, w0, abcd=beams.grin_abcd(gr, z))
-    rows = []
+    rows: list[dict[str, Any]] = []
+    u = np.asarray(u0)
     for steps in c["steps"]:
         u = np.asarray(split_step(u0, g, z, steps, delta_n))
         rows.append(
@@ -300,33 +305,25 @@ def grin(c: dict, wavelength: float) -> dict:
     }
 
 
-def gradient_check(c: dict) -> dict:
+def gradient_check(c: dict[str, Any]) -> dict[str, Any]:
     """jax.grad against a hand-written adjoint and against central finite differences."""
     prob = design.make_problem(c, "check")
-    h = design.transfer_function(prob.grid, prob.z, "asm")
+    h = transfer_function(prob.grid, prob.z, "asm")
     rng = np.random.default_rng(c["seed"])
     phi = jnp.asarray(rng.uniform(0, 2 * np.pi, (prob.grid.n, prob.grid.n)))
     g_ad = np.asarray(jax.grad(design.squared_loss)(phi, prob, h))
     g_adj = np.asarray(design.adjoint_gradient(phi, prob, h))
-    out = {"grad_vs_adjoint_max_rel": float(np.max(np.abs(g_ad - g_adj)) / np.max(np.abs(g_adj)))}
-    fd = []
+    out: dict[str, Any] = {"grad_vs_adjoint_max_rel": float(np.max(np.abs(g_ad - g_adj)) / np.max(np.abs(g_adj)))}
+    fd: list[dict[str, Any]] = []
     gl = np.asarray(jax.grad(design.design_loss)(phi, prob, h))
     for k in range(c["directions"]):
         d = rng.standard_normal(phi.shape)
         d /= np.linalg.norm(d)
         for name, f, grad in (("squared", design.squared_loss, g_ad), ("design", design.design_loss, gl)):
-            eps = c["fd_step"]
+            eps = float(c["fd_step"])
             num = (float(f(phi + eps * d, prob, h)) - float(f(phi - eps * d, prob, h))) / (2 * eps)
             ana = float(np.sum(grad * d))
             fd.append({"direction": k, "loss": name, "rel_diff": abs(num - ana) / abs(ana)})
     out["finite_difference"] = fd
     out["fd_max_rel"] = max(r["rel_diff"] for r in fd)
     return out
-
-
-def timing(fn, *args, repeat: int = 5) -> float:
-    jax.block_until_ready(fn(*args))
-    t0 = time.perf_counter()
-    for _ in range(repeat):
-        jax.block_until_ready(fn(*args))
-    return (time.perf_counter() - t0) / repeat

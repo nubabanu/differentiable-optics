@@ -1,8 +1,11 @@
 """A square sampling grid in the transverse plane."""
 
 from dataclasses import dataclass
+from typing import Any
 
+import jax
 import numpy as np
+import numpy.typing as npt
 
 
 @dataclass(frozen=True)
@@ -28,7 +31,7 @@ class Grid:
     @property
     def k(self) -> float:
         """Wavenumber in the medium [1/m]."""
-        return 2.0 * np.pi / self.wavelength_medium
+        return float(2.0 * np.pi / self.wavelength_medium)
 
     @property
     def z_critical(self) -> float:
@@ -41,31 +44,32 @@ class Grid:
         """
         return self.n * self.dx**2 / self.wavelength_medium
 
-    def x(self) -> np.ndarray:
-        return (np.arange(self.n) - self.n // 2) * self.dx
+    def x(self) -> npt.NDArray[np.float64]:
+        return np.asarray((np.arange(self.n) - self.n // 2) * self.dx, dtype=np.float64)
 
-    def xy(self) -> tuple[np.ndarray, np.ndarray]:
+    def xy(self) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
         x = self.x()
-        return np.meshgrid(x, x, indexing="xy")
+        gx, gy = np.meshgrid(x, x, indexing="xy")
+        return np.asarray(gx, dtype=np.float64), np.asarray(gy, dtype=np.float64)
 
-    def r2(self) -> np.ndarray:
+    def r2(self) -> npt.NDArray[np.float64]:
         x, y = self.xy()
         return x**2 + y**2
 
-    def f(self) -> np.ndarray:
-        return np.fft.fftfreq(self.n, d=self.dx)
+    def f(self) -> npt.NDArray[np.float64]:
+        return np.asarray(np.fft.fftfreq(self.n, d=self.dx), dtype=np.float64)
 
-    def f2(self) -> np.ndarray:
+    def f2(self) -> npt.NDArray[np.float64]:
         """fx^2 + fy^2 in FFT order [1/m^2]."""
         f = self.f()
         fx, fy = np.meshgrid(f, f, indexing="xy")
-        return fx**2 + fy**2
+        return np.asarray(fx**2 + fy**2, dtype=np.float64)
 
     def padded(self, factor: int) -> "Grid":
         return Grid(self.n * factor, self.dx, self.wavelength, self.n_medium)
 
 
-def embed(u, n_out: int):
+def embed(u: jax.Array, n_out: int) -> jax.Array:
     """Place an n x n array in the centre of an n_out x n_out array of zeros (same index of x = 0)."""
     import jax.numpy as jnp
 
@@ -75,7 +79,7 @@ def embed(u, n_out: int):
     return out.at[..., lo : lo + n, lo : lo + n].set(u)
 
 
-def crop(u, n: int):
+def crop(u: Any, n: int) -> Any:
     """Inverse of embed: the central n x n block."""
     n_in = u.shape[-1]
     lo = n_in // 2 - n // 2

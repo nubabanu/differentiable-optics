@@ -2,6 +2,24 @@
 
 Each entry: what was chosen, why, and what was rejected.
 
+## Wave-optics physics and inverse design
+
+### Cancellation-free angular spectrum phase with plane-wave carrier removed
+
+Writing the Helmholtz transfer function naively as `exp(i k z sqrt(1 - s))` with `s = (lambda f)^2` loses precision in `float32` whenever `s << 1` and `k z >> 1`: `sqrt(1 - s)` rounds toward `1`, and multiplying by a large `k z` creates frequency-dependent phase noise that degrades the propagated intensity as `z` grows. `optics/propagate.py` factors out the plane-wave carrier `exp(i k z)` so all fields are envelopes, and rewrites `sqrt(1 - s) - 1` algebraically as `-s / (1 + sqrt(1 - s))` (`angular_spectrum_tf`). That keeps `float32` error flat across propagation distances while `angular_spectrum_tf_naive` is kept solely as a benchmark control. Rejected: running `float32` with the textbook `sqrt(1 - s)` formula, or restricting the simulator to `float64` only.
+
+### Critical propagation distance and padded aperture grids
+
+On a periodic `N x N` FFT grid of spacing `dx`, the phase step of the transfer function between adjacent spatial frequencies near Nyquist (`1 / (2 dx)`) reaches `pi` at `z_critical = N dx^2 / lambda`, which is also the distance where rays at the steepest grid angle cross half the window (`optics/grid.py`). Phase masks are designed at `z < z_critical` of the `n_mask` aperture inside a `2x`-padded propagation grid so diffracted light cannot wrap periodically into the target region, and every final mask is rechecked on a `4x`-padded grid (`scripts/run_design.py`) to verify that wrap-around changes efficiency by less than `1e-3`. Rejected: unpadded FFT propagation, which optimizes spurious wrap-around interference, or absorbing sponge layers that break exact unitarity on free-space propagation.
+
+### Dual-variable 1D quadrature reference for non-paraxial verification
+
+The closed-form ABCD Gaussian beam (`optics/beams.py`) is an exact solution of the paraxial equation, so comparing the exact Helmholtz propagator (`asm`) against it measures the `O(theta^2)` paraxial approximation error rather than numerical error. `optics/reference.py` evaluates the exact non-paraxial on-axis Sommerfeld integral by adaptive Gauss-Kronrod quadrature (`scipy.integrate.quad`) in two independent integration variables: radial spectral power `u` (`on_axis_exact`) and `t = sqrt(|1 - theta^2 u|)` (`on_axis_exact_substituted`), which removes the square-root branch singularity at the evanescent boundary `u = 1 / theta^2`. Both quadratures agree to `< 1e-11` without using any grid or FFT. Rejected: verifying `asm` against a finer FFT grid alone, which shares periodic boundary conditions and transfer-function algebra.
+
+### Scale-invariant target shape error alongside diffraction efficiency
+
+Phase-mask design faces two competing objectives: putting high power inside the target support (`eta`) and matching the target intensity profile evenly inside that support (`err`). `optics/design.py` defines `err` around the least-squares scale factor `c = <I, T> / <T, T>` normalized by the mean scaled target over the signal mask (`T >= 0.01 max(T)`), making shape error invariant to overall efficiency. Gradient optimization minimizes `err^2 + (1 - eta)` with Adam (`jax.vmap(jax.value_and_grad(...))` compiled inside `jax.lax.scan`), with the learning rate selected on a held-out tuning seed separate from the reported evaluation seeds. Rejected: unnormalized MSE `(I - T)^2` over the full plane, which conflates background speckle outside the target with uniformity inside it, or tuning Adam's learning rate on the test seeds.
+
 ## Checks and CI
 
 ### pre-commit runs the checks
@@ -16,9 +34,9 @@ One file, `.pre-commit-config.yaml`, lists every check with a pinned version. Th
 
 One fast tool for lint, import order and formatting. It used to run as a step of the test job; now it runs once, in the pre-commit job, at the same version (0.17.6) as in `requirements-dev.txt`. Rejected: flake8, isort and black, three tools for what ruff does alone.
 
-### No type checker yet
+### Strict static typing, dead-code detection, and module boundaries
 
-On 29 Nov 2026 `mypy --strict` reported 197 errors in 14 of 15 files. 171 of them are missing type annotations (`no-untyped-def`, `no-untyped-call`, `type-arg`); the other 26 need reading one by one. Adding the annotations touches most functions, so it is a change of its own, reviewed on its own, not a lint fix. Until then mypy is not a hook.
+`mypy --strict` (`2.4.1`) checks `optics/`, `scripts/`, and `tests/` (`optics/py.typed` marks the package as typed). `vulture` (`2.16`) flags unused functions, parameters, and variables, and `import-linter` (`2.17`) enforces a four-layer architecture (`verify -> design -> propagate | beams | reference -> grid`) plus mutual independence of `optics.propagate`, `optics.beams`, and `optics.reference` so analytical and quadrature reference solutions never import the FFT propagator they verify. Rejected: leaving `mypy` off or relying on manual review to keep reference solvers independent of the propagator.
 
 ### typos
 

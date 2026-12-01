@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -9,15 +10,16 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture(scope="session")
-def cfg():
-    return json.loads((ROOT / "configs" / "full.json").read_text())
+def cfg() -> dict[str, Any]:
+    data: dict[str, Any] = json.loads((ROOT / "configs" / "full.json").read_text(encoding="utf-8"))
+    return data
 
 
 @pytest.fixture(scope="session")
-def live(cfg):
+def live(cfg: dict[str, Any]) -> dict[str, Any]:
     """Every verification case, computed now with the settings of the committed run."""
     c = cfg["verification"]
-    lam = c["wavelength"]
+    lam = float(c["wavelength"])
     return {
         "gaussian": verify.gaussian_free_space(c["gaussian"], lam),
         "refinement": verify.grid_refinement(c["refinement"], lam),
@@ -32,8 +34,8 @@ def live(cfg):
 
 
 @pytest.fixture(scope="session")
-def committed():
+def committed() -> dict[str, Any]:
     return {
-        "verification": json.loads((ROOT / "results" / "verification.json").read_text()),
-        "design": json.loads((ROOT / "results" / "design.json").read_text()),
+        "verification": json.loads((ROOT / "results" / "verification.json").read_text(encoding="utf-8")),
+        "design": json.loads((ROOT / "results" / "design.json").read_text(encoding="utf-8")),
     }

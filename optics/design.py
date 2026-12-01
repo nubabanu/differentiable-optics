@@ -9,11 +9,14 @@ The mask (n_mask x n_mask pixels) sits in the middle of a grid padded by a facto
 the mask aperture is not wrapped back into the target plane as long as z <= z_critical of the mask grid.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Any
 
 import jax
 import jax.numpy as jnp
 import numpy as np
+import numpy.typing as npt
 
 from optics.beams import gaussian
 from optics.grid import Grid, embed
@@ -25,24 +28,24 @@ class Problem:
     grid: Grid  # the padded propagation grid
     n_mask: int
     z: float
-    amp_in: np.ndarray  # input amplitude on the padded grid, zero outside the mask
-    target: np.ndarray  # target intensity, same total power as the input
-    signal: np.ndarray  # bool: where the target is at least 1 % of its maximum
+    amp_in: npt.NDArray[np.float64]  # input amplitude on the padded grid, zero outside the mask
+    target: npt.NDArray[np.float64]  # target intensity, same total power as the input
+    signal: npt.NDArray[np.bool_]  # bool: where the target is at least 1 % of its maximum
 
     @property
     def mask_grid(self) -> Grid:
         return Grid(self.n_mask, self.grid.dx, self.grid.wavelength, self.grid.n_medium)
 
 
-def make_problem(cfg: dict, target_name: str, pad: int = 2) -> Problem:
+def make_problem(cfg: dict[str, Any], target_name: str, pad: int = 2) -> Problem:
     mask = Grid(cfg["n_mask"], cfg["dx"], cfg["wavelength"])
     grid = mask.padded(pad)
     amp = np.abs(gaussian(mask, cfg["w_in"]))
-    amp_in = np.asarray(embed(jnp.asarray(amp), grid.n))
+    amp_in = np.asarray(embed(jnp.asarray(amp), grid.n), dtype=np.float64)
     x, y = grid.xy()
     t = cfg["targets"][target_name]
     if t["kind"] == "disc":
-        target = (x**2 + y**2 <= t["radius"] ** 2).astype(float)
+        target = (x**2 + y**2 <= t["radius"] ** 2).astype(np.float64)
     elif t["kind"] == "spots":
         target = np.zeros_like(x)
         for cx, cy in t["centres"]:
@@ -50,39 +53,42 @@ def make_problem(cfg: dict, target_name: str, pad: int = 2) -> Problem:
     else:
         raise ValueError(t["kind"])
     target *= (amp_in**2).sum() / target.sum()
-    signal = target >= 0.01 * target.max()
+    signal = np.asarray(target >= 0.01 * target.max(), dtype=np.bool_)
     return Problem(grid, cfg["n_mask"], cfg["z"], amp_in, target, signal)
 
 
-def intensity(phi, prob: Problem, h=None):
+def intensity(phi: jax.Array, prob: Problem, h: jax.Array | None = None) -> jax.Array:
     if h is None:
         h = transfer_function(prob.grid, prob.z, "asm")
-    u = apply_tf(prob.amp_in * jnp.exp(1j * phi), h)
+    u = apply_tf(jnp.asarray(prob.amp_in) * jnp.exp(1j * phi), h)
     return jnp.abs(u) ** 2
 
 
-def metrics(i, target, signal):
+def metrics(
+    i: jax.Array, target: jax.Array | npt.NDArray[np.float64], signal: jax.Array | npt.NDArray[np.bool_]
+) -> tuple[jax.Array, jax.Array]:
     """Efficiency (share of the power inside the signal region) and RMS shape error inside it.
 
     The shape error compares the intensity with the target scaled by its best least-squares factor c, as a
     share of the mean of c * target over the region, so it does not depend on the efficiency.
     """
-    s = signal.astype(i.dtype)
+    s = jnp.asarray(signal, dtype=i.dtype)
+    t_arr = jnp.asarray(target, dtype=i.dtype)
     eta = jnp.sum(i * s, axis=(-2, -1)) / jnp.sum(i, axis=(-2, -1))
-    t = target * s
+    t = t_arr * s
     c = jnp.sum(i * t, axis=(-2, -1)) / jnp.sum(t * t)
     c = c[..., None, None]
-    rms = jnp.sqrt(jnp.sum(s * (i - c * target) ** 2, axis=(-2, -1)) / jnp.sum(s))
+    rms = jnp.sqrt(jnp.sum(s * (i - c * t_arr) ** 2, axis=(-2, -1)) / jnp.sum(s))
     mean = jnp.sum(c * t, axis=(-2, -1)) / jnp.sum(s)
     return eta, rms / mean
 
 
-def design_loss(phi, prob: Problem, h):
+def design_loss(phi: jax.Array, prob: Problem, h: jax.Array) -> jax.Array:
     eta, err = metrics(intensity(phi, prob, h), prob.target, prob.signal)
     return err**2 + (1 - eta)
 
 
-def run_gs(phi0, prob: Problem, iters: int):
+def run_gs(phi0: jax.Array, prob: Problem, iters: int) -> tuple[jax.Array, jax.Array, jax.Array]:
     """GS from the starting phases phi0 (batch, n, n). Returns final phases and per-iteration metrics.
 
     Metrics at index k are those of the phase after k iterations (index 0: the start).
@@ -93,7 +99,7 @@ def run_gs(phi0, prob: Problem, iters: int):
     amp_t = jnp.sqrt(jnp.asarray(prob.target))
     target, signal = jnp.asarray(prob.target), jnp.asarray(prob.signal)
 
-    def step(phi, _):
+    def step(phi: jax.Array, _: Any) -> tuple[jax.Array, tuple[jax.Array, jax.Array]]:
         out = apply_tf(amp_in * jnp.exp(1j * phi), h)
         m = metrics(jnp.abs(out) ** 2, target, signal)
         back = apply_tf(amp_t * jnp.exp(1j * jnp.angle(out)), hc)
@@ -104,19 +110,29 @@ def run_gs(phi0, prob: Problem, iters: int):
     return phi, jnp.concatenate([eta, eta_f[None]]), jnp.concatenate([err, err_f[None]])
 
 
-def run_adam(phi0, prob: Problem, iters: int, lr: float, b1=0.9, b2=0.999, eps=1e-8):
+def run_adam(
+    phi0: jax.Array,
+    prob: Problem,
+    iters: int,
+    lr: float,
+    b1: float = 0.9,
+    b2: float = 0.999,
+    eps: float = 1e-8,
+) -> tuple[jax.Array, jax.Array, jax.Array]:
     """Adam on design_loss from phi0 (batch, n, n), each start independently. Same output as run_gs."""
     h = transfer_function(prob.grid, prob.z, "asm")
     target, signal = jnp.asarray(prob.target), jnp.asarray(prob.signal)
     amp_in = jnp.asarray(prob.amp_in)
 
-    def loss(p):
+    def loss(p: jax.Array) -> tuple[jax.Array, tuple[jax.Array, jax.Array]]:
         eta, err = metrics(jnp.abs(apply_tf(amp_in * jnp.exp(1j * p), h)) ** 2, target, signal)
         return err**2 + (1 - eta), (eta, err)
 
     value_and_grad = jax.vmap(jax.value_and_grad(loss, has_aux=True))
 
-    def step(state, t):
+    def step(
+        state: tuple[jax.Array, jax.Array, jax.Array], t: jax.Array
+    ) -> tuple[tuple[jax.Array, jax.Array, jax.Array], tuple[jax.Array, jax.Array]]:
         phi, m, v = state
         (_, mt), g = value_and_grad(phi)
         m = b1 * m + (1 - b1) * g
@@ -131,22 +147,22 @@ def run_adam(phi0, prob: Problem, iters: int, lr: float, b1=0.9, b2=0.999, eps=1
     return phi, jnp.concatenate([eta, eta_f[None]]), jnp.concatenate([err, err_f[None]])
 
 
-def random_phases(seeds, n: int) -> jnp.ndarray:
+def random_phases(seeds: Sequence[int], n: int) -> jax.Array:
     return jnp.stack([jax.random.uniform(jax.random.key(int(s)), (n, n), minval=0.0, maxval=2 * np.pi) for s in seeds])
 
 
-def adjoint_gradient(phi, prob: Problem, h):
+def adjoint_gradient(phi: jax.Array, prob: Problem, h: jax.Array) -> jax.Array:
     """Gradient of L = sum((I - T)^2) with respect to the phase, by hand: one forward and one adjoint propagation.
 
     With U_in = A exp(i phi), U_out = P U_in and G = dL/dconj(U_out) = 2 (I - T) U_out:
     dL/dphi = -2 Im(U_in conj(P^H G)).
     """
-    u_in = prob.amp_in * jnp.exp(1j * phi)
+    u_in = jnp.asarray(prob.amp_in) * jnp.exp(1j * phi)
     u_out = apply_tf(u_in, h)
-    g = 2 * (jnp.abs(u_out) ** 2 - prob.target) * u_out
+    g = 2 * (jnp.abs(u_out) ** 2 - jnp.asarray(prob.target)) * u_out
     back = apply_tf(g, jnp.conj(h))
     return -2 * jnp.imag(u_in * jnp.conj(back))
 
 
-def squared_loss(phi, prob: Problem, h):
-    return jnp.sum((intensity(phi, prob, h) - prob.target) ** 2)
+def squared_loss(phi: jax.Array, prob: Problem, h: jax.Array) -> jax.Array:
+    return jnp.sum((intensity(phi, prob, h) - jnp.asarray(prob.target)) ** 2)

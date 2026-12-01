@@ -9,6 +9,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -17,7 +18,7 @@ ANSWER_BEGIN, ANSWER_END = "<!-- answer:begin -->", "<!-- answer:end -->"
 CI = "https://github.com/zuhalsicim/differentiable-optics/actions/workflows/ci.yml"
 
 
-def f(x, digits=3) -> str:
+def f(x: float, digits: int = 3) -> str:
     """3 significant digits; scientific below 1e-3 and from 1e5 up."""
     x = float(x)
     if x == 0:
@@ -30,25 +31,25 @@ def f(x, digits=3) -> str:
     return f"{x:.{digits}g}"
 
 
-def pct(x, digits=3) -> str:
+def pct(x: float, digits: int = 3) -> str:
     return f"{100 * x:#.{digits}g}".rstrip(".") + " %"
 
 
-def um(x) -> str:
+def um(x: float) -> str:
     return f"{x * 1e6:.4g} µm"
 
 
-def mm(x) -> str:
+def mm(x: float) -> str:
     return f"{x * 1e3:.4g} mm"
 
 
-def answer(v: dict, d: dict) -> str:
+def answer(v: dict[str, Any], d: dict[str, Any]) -> str:
     """The short answer at the top of the README, from the same files as the results section."""
     f64 = [r["f64"] for r in v["gaussian"]["rows"]]
     th = d["targets"]["top-hat"]
     n_s = th["paired"]["eta"]["of"]
 
-    def med(x):
+    def med(x: Any) -> float:
         return float(np.median(x))
 
     return (
@@ -65,8 +66,8 @@ def answer(v: dict, d: dict) -> str:
     )
 
 
-def render(v: dict, d: dict, cfg: dict) -> str:
-    out = []
+def render(v: dict[str, Any], d: dict[str, Any], cfg: dict[str, Any]) -> str:
+    out: list[str] = []
     w = out.append
     lam = v["wavelength"]
     g = v["gaussian"]
@@ -87,7 +88,7 @@ def render(v: dict, d: dict, cfg: dict) -> str:
     ds = d["settings"]
     th, ts = d["targets"]["top-hat"], d["targets"]["two-spots"]
 
-    def med(x):
+    def med(x: Any) -> float:
         return float(np.median(x))
 
     w("### What came out")
