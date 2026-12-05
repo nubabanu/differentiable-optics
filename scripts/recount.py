@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """Check that every number in README.md sits in a generated section (the results, or the answer at the top).
 
 Outside the section, code blocks and inline code are skipped (commands and file names); any other number

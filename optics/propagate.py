@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """Free-space propagation (angular spectrum, Fresnel) and split-step propagation through a medium.
 
 All fields are envelopes: the carrier exp(i k z) of the plane wave along z is taken out, so a field that

@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """Phase-mask design: shape a Gaussian beam into a target intensity a distance z behind the mask.
 
 Two methods on the same propagator, the same targets and the same random starting phases:

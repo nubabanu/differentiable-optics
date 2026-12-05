@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """The verification cases. Each function takes its part of the config and returns plain numbers (JSON).
 
 The tests call the same functions, so a claim in the README and its test check the same computation.

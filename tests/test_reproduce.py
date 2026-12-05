@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """The committed results/verification.json is what the code gives today.
 
 Values at round-off level depend on the machine and the FFT library (a float32 result can be one rounding

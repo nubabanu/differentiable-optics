@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """An independent reference: the exact (non-paraxial) on-axis field of a Gaussian, by quadrature.
 
 The input exp(-r^2 / w0^2) has the 2D spectrum pi w0^2 exp(-pi^2 w0^2 rho^2). Propagated with the exact

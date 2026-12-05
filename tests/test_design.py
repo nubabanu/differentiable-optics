@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """The design methods and metrics, and the design claims as they stand in the committed results."""
 
 from typing import Any

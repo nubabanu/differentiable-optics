@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """Write the results section of README.md from results/*.json and configs/full.json.
 
 Everything between the two results markers is generated, and so is the short answer between the two answer

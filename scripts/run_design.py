@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """Phase-mask design, Gerchberg-Saxton against gradient descent, and write results/design.json.
 
 Both methods start from the same random phases (one per seed). The Adam learning rate is chosen per target

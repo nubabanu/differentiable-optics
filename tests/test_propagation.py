@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """Free space, the medium, and the sampling limits: one test per claim in the README."""
 
 import itertools

@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """Exact paraxial Gaussian beams (complex beam parameter, ABCD law) and beam measures.
 
 Convention: envelope U = (q0 / q) exp(i k r^2 / (2 q)) with q = z - i zR in free space, so that

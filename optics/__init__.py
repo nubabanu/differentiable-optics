@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """Scalar wave propagation in JAX: angular spectrum, Fresnel, split-step, and phase-mask design.
 
 float64 is switched on here because the verification compares against exact answers to round-off.
