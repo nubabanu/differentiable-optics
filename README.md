@@ -4,6 +4,9 @@
   <a href="https://github.com/zuhalsicim/differentiable-optics/actions/workflows/ci.yml">
     <img src="https://github.com/zuhalsicim/differentiable-optics/actions/workflows/ci.yml/badge.svg" alt="CI" />
   </a>
+  <a href="https://doi.org/10.5281/zenodo.24948713">
+    <img src="https://zenodo.org/badge/DOI/10.5281/zenodo.24948713.svg" alt="DOI" />
+  </a>
   <a href="https://colab.research.google.com/github/zuhalsicim/differentiable-optics/blob/main/notebooks/quickstart.ipynb">
     <img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open in Colab" />
   </a>
