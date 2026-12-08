@@ -202,7 +202,7 @@ Scoring the same final masks with efficiency alone (dropping the RMS term) rever
 
 ## How to run
 
-Everything runs on a CPU, and nothing here was measured on a GPU.
+The verification and the design runs use the CPU.
 
 ```
 python -m venv .venv
@@ -215,6 +215,18 @@ python scripts/make_tables.py                       # rewrites the results secti
 ```
 
 The settings for both runs are in `configs/full.json`.
+
+### Optional OpenCL throughput run
+
+One angular-spectrum step was also measured separately with OpenCL on this machine's `AMD Radeon RX 6950 XT`
+(throughput in `results/radeon_opencl.json`; not a CUDA or NVIDIA figure). Re-running it is optional,
+keeps the CPU setup above independent, and requires a compatible AMD Radeon OpenCL runtime/ICD plus
+`pyopencl`:
+
+```
+.venv/bin/pip install pyopencl==2026.1.5            # on Windows: .venv\Scripts\pip
+python -m scripts.run_radeon_throughput             # OpenCL, writes results/radeon_opencl.json
+```
 
 ## How it works
 
@@ -235,8 +247,10 @@ methods use the same propagator, the same targets and the same random starting p
 - Scalar, monochromatic waves only. No polarisation, so nothing here holds for features so small that the
   vector nature of light matters.
 - The medium case is paraxial: one smooth graded-index profile, no reflections, no absorption.
-- CPU only. I did not measure GPU throughput or memory, and nothing is sharded across devices. The batch of
-  design starts is one jax.vmap on one device.
+- I measured one angular-spectrum step on this machine's `AMD Radeon RX 6950 XT` with OpenCL. The grid, the
+  device name and the throughput are in `results/radeon_opencl.json`. That figure is an OpenCL measurement
+  on this Radeon, not a CUDA or NVIDIA figure. I did not measure GPU memory, and nothing is sharded across
+  devices. This machine has no NVIDIA GPU. The batch of design starts is one jax.vmap on one device.
 - The design comparison is one setup: one mask size, one distance, two targets, plain Gerchberg-Saxton from
   random phases. Gerchberg-Saxton from a non-random focusing-lens phase, three fixed curvatures on that same
   mask and distance, was run; the RMS error and the window energy are in `results/warm_start.json`. A weighted
