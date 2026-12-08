@@ -1,4 +1,26 @@
 {
+  "verification": {
+    "wavelength": 6.33e-7,
+    "gaussian": {"n": 64, "dx": 2e-5, "w0": 5e-5, "zeta": [0.5, 1]},
+    "refinement": {"w0": 5e-5, "width": 1.28e-3, "zeta": 1, "n": [32, 48, 64]},
+    "window": {"w0": 5e-5, "dx": 2e-5, "zeta": 1, "n": [16, 32, 64]},
+    "nonparaxial": {"theta": [0.16, 0.08, 0.04], "zeta": [1], "n": 64, "dx_over_w0": 0.25, "window_n": [64, 128]},
+    "energy": {
+      "n": 64, "dx": 1e-5, "w0": 1.2e-4, "z": 5e-3, "seed": 1,
+      "evanescent": {"n": 64, "dx_over_lambda": 0.25, "w0_over_lambda": 0.3, "z_over_lambda": [0.2, 1]}
+    },
+    "band_edge": {"n": 64, "dx": 1e-5, "w": 8e-5, "pad": 2, "seed": 2, "z_over_zc": [0.5, 1]},
+    "precision": {"n": 64, "dx": 2e-5, "w0": 5e-5, "z": [1e-3, 1e-1]},
+    "grin": {
+      "n": 64, "dx": 2e-6, "n0": 1.5, "w_mode": 1e-5, "w0": 6e-6, "z_over_quarter_period": 1,
+      "steps": [4, 8, 16]
+    },
+    "gradient_check": {
+      "wavelength": 6.33e-7, "n_mask": 16, "dx": 2e-5, "w_in": 8e-5, "z": 2e-3,
+      "targets": {"check": {"kind": "disc", "radius": 6e-5}},
+      "seed": 3, "directions": 2, "fd_step": 1e-5
+    }
+  },
   "design": {
     "wavelength": 6.33e-7,
     "n_mask": 32,
