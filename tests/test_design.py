@@ -79,7 +79,7 @@ def test_scan_metrics_match_a_fresh_evaluation() -> None:
 
 def test_committed_design_claims(committed: dict[str, Any]) -> None:
     d = committed["design"]
-    for t in d["targets"].values():
+    for name, t in d["targets"].items():
         assert np.median(t["gs"]["final_eta"]) > np.median(t["adam"]["final_eta"])
         assert np.median(t["adam"]["final_err"]) < np.median(t["gs"]["final_err"])
         assert t["paired"]["err"]["adam_better"] == t["paired"]["err"]["of"]
@@ -91,3 +91,10 @@ def test_committed_design_claims(committed: dict[str, Any]) -> None:
         for m in ("gs", "adam"):
             assert t[m]["recheck_max_abs_eta_change"] < 1e-3
             assert t[m]["recheck_max_rel_err_change"] < 0.01
+        published_gs = design.metric_loss(np.asarray(t["gs"]["final_err"]), np.asarray(t["gs"]["final_eta"]))
+        published_adam = design.metric_loss(np.asarray(t["adam"]["final_err"]), np.asarray(t["adam"]["final_eta"]))
+        # Efficiency alone (the RMS weight set to zero) picks Gerchberg-Saxton on every committed start.
+        # The published loss does not: gradient descent is lower on all ten top-hat starts and nine two-spot starts.
+        assert np.all(np.asarray(t["gs"]["final_eta"]) > np.asarray(t["adam"]["final_eta"]))
+        wins = int(np.sum(published_adam < published_gs))
+        assert wins == {"top-hat": 10, "two-spots": 9}[name]

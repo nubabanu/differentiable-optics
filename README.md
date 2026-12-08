@@ -239,6 +239,9 @@ methods use the same propagator, the same targets and the same random starting p
   did not run them. This is not a verdict on phase retrieval in general.
 - Gradient descent optimises the two reported metrics directly and Gerchberg-Saxton does not, so the
   comparison favours gradient descent on the RMS error by construction. I fixed the loss weights once, before
-  the run. Other weights would move the trade-off.
+  the run. On the committed starts, dropping the RMS term reverses the winner: efficiency alone is higher
+  for Gerchberg–Saxton on every seed, while the published loss is lower for gradient descent on all ten
+  top-hat seeds and on nine of the ten two-spot seeds (`tests/test_design.py`). No new mask was designed
+  for that check. Other weights would move the trade-off.
 - The mask is ideal, with phase-only pixels and no crosstalk, quantisation, aberrations or noise.
 - Timings come from one PC and are a rough guide only.
