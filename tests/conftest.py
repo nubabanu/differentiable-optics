@@ -7,7 +7,11 @@ from typing import Any
 
 import pytest
 
-from optics import verify
+from optics import enable_x64
+
+enable_x64()
+
+from optics import verify  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 

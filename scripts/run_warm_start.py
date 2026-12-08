@@ -21,7 +21,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from optics import design
+from optics import design, enable_x64
 from optics.grid import crop, embed
 from optics.propagate import transfer_function
 
@@ -104,6 +104,7 @@ def run_target(cfg: dict[str, Any], name: str) -> dict[str, Any]:
 
 
 def main() -> None:
+    enable_x64()
     if jax.default_backend() != "cpu":
         raise SystemExit(f"expected the CPU backend, got {jax.default_backend()}")
     devices = [str(device) for device in jax.devices()]

@@ -29,6 +29,7 @@ try:
 except ImportError:
     cl = None
 
+from optics import enable_x64
 from optics.beams import gaussian, rayleigh_range
 from optics.grid import Grid
 from optics.propagate import propagate, transfer_function
@@ -367,6 +368,7 @@ def measure(step: AngularSpectrumStep) -> dict[str, float | int]:
 
 
 def main() -> None:
+    enable_x64()
     opencl = _require_opencl()
     if jax.default_backend() != "cpu":
         raise SystemExit(f"JAX reference must run on CPU, got {jax.default_backend()}")

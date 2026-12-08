@@ -13,10 +13,11 @@ from typing import Any
 
 import jax
 
-from optics import verify
+from optics import enable_x64, verify
 
 
 def main() -> None:
+    enable_x64()
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="configs/full.json")
     ap.add_argument("--results", default="results")

@@ -22,6 +22,22 @@ def real_dtype(dtype: DTypeLike) -> jax.numpy.dtype:
     return jnp.zeros((), dtype).real.dtype
 
 
+def _spectrum_geometry(
+    grid: Grid, z: float | jax.Array, dtype: DTypeLike
+) -> tuple[jax.Array, jax.Array, jax.Array, jax.Array, jax.Array]:
+    """Mask and axial wavenumber shared by the stable and naive angular-spectrum transfers.
+
+    Returns ``(s, kz, propagating, root, decay)`` with ``s = (lambda f)^2``.
+    """
+    rdt = real_dtype(dtype)
+    s = jnp.asarray(grid.wavelength_medium**2 * grid.f2(), rdt)
+    kz = jnp.asarray(grid.k, rdt) * z
+    propagating = s <= 1
+    root = jnp.sqrt(jnp.where(propagating, 1 - s, 0))
+    decay = jnp.sqrt(jnp.where(propagating, 0, s - 1))
+    return s, kz, propagating, root, decay
+
+
 def angular_spectrum_tf(grid: Grid, z: float | jax.Array, dtype: DTypeLike = jnp.complex128) -> jax.Array:
     """Exact transfer function of the Helmholtz equation, carrier removed.
 
@@ -29,12 +45,7 @@ def angular_spectrum_tf(grid: Grid, z: float | jax.Array, dtype: DTypeLike = jnp
     -k z s / (1 + sqrt(1 - s)), the same number without the cancellation of 1 - s and sqrt(1 - s) - 1.
     Evanescent part (s > 1): exp(-k z sqrt(s - 1)) exp(-i k z).
     """
-    rdt = real_dtype(dtype)
-    s = jnp.asarray(grid.wavelength_medium**2 * grid.f2(), rdt)
-    kz = jnp.asarray(grid.k, rdt) * z
-    prop = s <= 1
-    root = jnp.sqrt(jnp.where(prop, 1 - s, 0))
-    decay = jnp.sqrt(jnp.where(prop, 0, s - 1))
+    s, kz, prop, root, decay = _spectrum_geometry(grid, z, dtype)
     phase = -kz * s / (1 + root)
     return jnp.where(prop, jnp.exp(1j * phase), jnp.exp(-kz * decay - 1j * kz)).astype(dtype)
 
@@ -45,12 +56,7 @@ def angular_spectrum_tf_naive(grid: Grid, z: float | jax.Array, dtype: DTypeLike
     Used only to measure what this form costs in float32. Its output is the full field, not the envelope;
     compare intensities.
     """
-    rdt = real_dtype(dtype)
-    s = jnp.asarray(grid.wavelength_medium**2 * grid.f2(), rdt)
-    kz = jnp.asarray(grid.k, rdt) * z
-    prop = s <= 1
-    root = jnp.sqrt(jnp.where(prop, 1 - s, 0))
-    decay = jnp.sqrt(jnp.where(prop, 0, s - 1))
+    _s, kz, prop, root, decay = _spectrum_geometry(grid, z, dtype)
     return jnp.where(prop, jnp.exp(1j * kz * root), jnp.exp(-kz * decay)).astype(dtype)
 
 

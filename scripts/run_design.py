@@ -21,7 +21,7 @@ import jax.numpy as jnp
 import numpy as np
 from scipy.stats import binomtest
 
-from optics import design
+from optics import design, enable_x64
 from optics.grid import crop, embed
 from optics.propagate import transfer_function
 
@@ -125,6 +125,7 @@ def run_target(cfg: dict[str, Any], name: str) -> dict[str, Any]:
 
 
 def main() -> None:
+    enable_x64()
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="configs/full.json")
     ap.add_argument("--results", default="results")
