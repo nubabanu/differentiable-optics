@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 Zuhal Karadavut
 
 """An independent reference: the exact (non-paraxial) on-axis field of a Gaussian, by quadrature.
