@@ -29,6 +29,8 @@ def test_metrics_of_the_target_itself() -> None:
     eta, err = design.metrics(jnp.asarray(prob.target), jnp.asarray(prob.target), jnp.asarray(prob.signal))
     assert abs(float(eta) - 1) < 1e-15
     assert float(err) < 1e-15
+    w = design.window_energy(jnp.asarray(prob.target), jnp.asarray(prob.signal))
+    assert abs(float(w) - float(eta)) < 1e-15
     # The shape error ignores the overall scale, and efficiency ignores light outside the grid sum.
     eta2, err2 = design.metrics(3 * jnp.asarray(prob.target), jnp.asarray(prob.target), jnp.asarray(prob.signal))
     assert abs(float(eta2) - 1) < 1e-15 and float(err2) < 1e-15

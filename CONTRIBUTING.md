@@ -22,7 +22,7 @@ pre-commit run --all-files                           # every hook, as CI runs th
 ## Layout
 
 - `optics/`: the package: grid, beams, propagation, the design, the reference solutions and the verification.
-- `scripts/`: `run_verification.py` and `run_design.py` write `results/`, `make_tables.py` writes the README results from it, `recount.py` fails on a README number outside the generated part.
+- `scripts/`: `run_verification.py`, `run_design.py` and `run_warm_start.py` write `results/`, `make_tables.py` writes the README results from it, `recount.py` fails on a README number outside the generated part.
 - `configs/`: `full.json`, the settings of both runs, and `smoke.json`.
 - `results/`: `verification.json` and `design.json`.
 - `tests/`: the tests.

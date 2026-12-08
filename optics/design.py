@@ -10,6 +10,8 @@ Two methods on the same propagator, the same targets and the same random startin
 
 The mask (n_mask x n_mask pixels) sits in the middle of a grid padded by a factor 2, so light that leaves
 the mask aperture is not wrapped back into the target plane as long as z <= z_critical of the mask grid.
+
+lens_phases is a separate, fixed focusing phase. It is not one of the random starts above.
 """
 
 from collections.abc import Sequence
@@ -67,6 +69,15 @@ def intensity(phi: jax.Array, prob: Problem, h: jax.Array | None = None) -> jax.
     return jnp.abs(u) ** 2
 
 
+def window_energy(i: jax.Array, signal: jax.Array | npt.NDArray[np.bool_]) -> jax.Array:
+    """Share of the optical power that lands inside the signal window.
+
+    The same quantity as the efficiency from metrics: the window is where the target is at least 1 % of its peak.
+    """
+    s = jnp.asarray(signal, dtype=i.dtype)
+    return jnp.sum(i * s, axis=(-2, -1)) / jnp.sum(i, axis=(-2, -1))
+
+
 def metrics(
     i: jax.Array, target: jax.Array | npt.NDArray[np.float64], signal: jax.Array | npt.NDArray[np.bool_]
 ) -> tuple[jax.Array, jax.Array]:
@@ -77,7 +88,7 @@ def metrics(
     """
     s = jnp.asarray(signal, dtype=i.dtype)
     t_arr = jnp.asarray(target, dtype=i.dtype)
-    eta = jnp.sum(i * s, axis=(-2, -1)) / jnp.sum(i, axis=(-2, -1))
+    eta = window_energy(i, s)
     t = t_arr * s
     c = jnp.sum(i * t, axis=(-2, -1)) / jnp.sum(t * t)
     c = c[..., None, None]
@@ -157,6 +168,17 @@ def run_adam(
     (phi, _, _), (eta, err) = jax.lax.scan(step, (phi0, zeros, zeros), jnp.arange(iters))
     eta_f, err_f = metrics(jnp.abs(apply_tf(amp_in * jnp.exp(1j * phi), h)) ** 2, target, signal)
     return phi, jnp.concatenate([eta, eta_f[None]]), jnp.concatenate([err, err_f[None]])
+
+
+def lens_phases(grid: Grid, focal_lengths: Sequence[float]) -> jax.Array:
+    """Quadratic thin-lens phases, phi = -k r^2 / (2 f), one array per focal length.
+
+    Each phase is fixed by its focal length. Nothing here is drawn from a random generator, so a run that
+    starts from these phases is not another draw of the published random-phase sweep.
+    """
+    r2 = jnp.asarray(grid.r2())
+    k = float(grid.k)
+    return jnp.stack([(-k * r2) / (2.0 * float(f)) for f in focal_lengths])
 
 
 def random_phases(seeds: Sequence[int], n: int) -> jax.Array:

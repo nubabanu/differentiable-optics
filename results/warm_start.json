@@ -1,0 +1,74 @@
+{
+ "variant": "non-random focusing-lens starting phase",
+ "method": "gerchberg-saxton",
+ "backend": "cpu",
+ "devices": [
+  "cpu:0"
+ ],
+ "nvidia_gpu": false,
+ "gpu_throughput_measured": false,
+ "hardware_note": "This machine has no NVIDIA GPU. GPU throughput was not measured.",
+ "jax": "0.12.1",
+ "machine": "AMD64",
+ "cpu_count": 12,
+ "config": "configs/full.json",
+ "settings": {
+  "wavelength": 6.33e-07,
+  "n_mask": 128,
+  "dx": 1e-05,
+  "w_in": 0.0003,
+  "z": 0.015,
+  "iterations": 400,
+  "pad": 2,
+  "focal_scales": [
+   0.5,
+   1.0,
+   1.5
+  ],
+  "phase": "phi = -k r^2 / (2 f) with f = z / scale"
+ },
+ "targets": {
+  "top-hat": {
+   "focal_lengths_m": [
+    0.03,
+    0.015,
+    0.01
+   ],
+   "rms": [
+    0.23512958116065383,
+    0.1891315080652361,
+    0.21118613388289925
+   ],
+   "window_energy": [
+    0.9764609651024049,
+    0.9489233092252304,
+    0.971725853907282
+   ],
+   "rms_median": 0.21118613388289925,
+   "window_energy_median": 0.971725853907282,
+   "cpu_seconds": 2.304055899992818,
+   "cpu_seconds_includes_compilation": true
+  },
+  "two-spots": {
+   "focal_lengths_m": [
+    0.03,
+    0.015,
+    0.01
+   ],
+   "rms": [
+    0.1197804504115439,
+    0.20354154145737455,
+    0.18997524671222824
+   ],
+   "window_energy": [
+    0.9771055710567088,
+    0.9558985212255373,
+    0.9488687621571945
+   ],
+   "rms_median": 0.18997524671222824,
+   "window_energy_median": 0.9558985212255373,
+   "cpu_seconds": 2.167306400006055,
+   "cpu_seconds_includes_compilation": true
+  }
+ }
+}

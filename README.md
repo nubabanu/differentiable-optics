@@ -210,6 +210,7 @@ python -m venv .venv
 python -m pytest -q                                 # every claim above has a test
 python -m scripts.run_verification                  # writes results/verification.json
 python -m scripts.run_design                        # writes results/design.json
+python -m scripts.run_warm_start                    # writes results/warm_start.json
 python scripts/make_tables.py                       # rewrites the results section of this README
 ```
 
@@ -234,11 +235,12 @@ methods use the same propagator, the same targets and the same random starting p
 - Scalar, monochromatic waves only. No polarisation, so nothing here holds for features so small that the
   vector nature of light matters.
 - The medium case is paraxial: one smooth graded-index profile, no reflections, no absorption.
-- CPU only. I did not measure GPU throughput or memory, and nothing is sharded across devices. The batch of
-  design starts is one jax.vmap on one device.
+- CPU only. I did not measure GPU throughput or memory, and nothing is sharded across devices. This machine
+  has no NVIDIA GPU. The batch of design starts is one jax.vmap on one device.
 - The design comparison is one setup: one mask size, one distance, two targets, plain Gerchberg-Saxton from
-  random phases. Better variants exist, for example with a weighted target or a smarter starting phase, and I
-  did not run them. This is not a verdict on phase retrieval in general.
+  random phases. Gerchberg-Saxton from a non-random focusing-lens phase, three fixed curvatures on that same
+  mask and distance, was run; the RMS error and the window energy are in `results/warm_start.json`. A weighted
+  target was not run. This is not a verdict on phase retrieval in general.
 - Gradient descent optimises the two reported metrics directly and Gerchberg-Saxton does not, so the
   comparison favours gradient descent on the RMS error by construction. I fixed the loss weights once, before
   the run. On the committed starts, dropping the RMS term reverses the winner; the counts under efficiency
