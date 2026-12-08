@@ -202,9 +202,7 @@ Scoring the same final masks with efficiency alone (dropping the RMS term) rever
 
 ## How to run
 
-The verification and the design runs use the CPU. One angular-spectrum step was measured with OpenCL on this
-machine's `AMD Radeon RX 6950 XT`. The throughput is in `results/radeon_opencl.json`. That figure is not a
-CUDA or NVIDIA figure.
+The verification and the design runs use the CPU.
 
 ```
 python -m venv .venv
@@ -213,11 +211,22 @@ python -m pytest -q                                 # every claim above has a te
 python -m scripts.run_verification                  # writes results/verification.json
 python -m scripts.run_design                        # writes results/design.json
 python -m scripts.run_warm_start                    # writes results/warm_start.json
-python -m scripts.run_radeon_throughput             # OpenCL, writes results/radeon_opencl.json
 python scripts/make_tables.py                       # rewrites the results section of this README
 ```
 
 The settings for both runs are in `configs/full.json`.
+
+### Optional OpenCL throughput run
+
+One angular-spectrum step was also measured separately with OpenCL on this machine's `AMD Radeon RX 6950 XT`
+(throughput in `results/radeon_opencl.json`; not a CUDA or NVIDIA figure). Re-running it is optional,
+keeps the CPU setup above independent, and requires a compatible AMD Radeon OpenCL runtime/ICD plus
+`pyopencl`:
+
+```
+.venv/bin/pip install pyopencl==2026.1.5            # on Windows: .venv\Scripts\pip
+python -m scripts.run_radeon_throughput             # OpenCL, writes results/radeon_opencl.json
+```
 
 ## How it works
 

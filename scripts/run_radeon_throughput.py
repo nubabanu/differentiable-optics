@@ -23,7 +23,11 @@ os.environ["JAX_PLATFORMS"] = "cpu"
 import jax
 import jax.numpy as jnp
 import numpy as np
-import pyopencl as cl
+
+try:
+    import pyopencl as cl
+except ImportError:
+    cl = None
 
 from optics.beams import gaussian, rayleigh_range
 from optics.grid import Grid
@@ -114,26 +118,62 @@ __kernel void scale(__global float2 *u, float s, int n2) {
 """
 
 
+def _require_opencl() -> Any:
+    if cl is None:
+        raise RuntimeError("pyopencl is required to run the Radeon OpenCL throughput script")
+    return cl
+
+
 def board_name(device: Any) -> str:
-    return str(device.get_info(cl.device_info.BOARD_NAME_AMD)).strip()
+    opencl = _require_opencl()
+    try:
+        extensions = str(device.extensions).split()
+    except opencl.LogicError:
+        return ""
+    if "cl_amd_device_attribute_query" not in extensions:
+        return ""
+    try:
+        return str(device.get_info(opencl.device_info.BOARD_NAME_AMD)).strip()
+    except opencl.LogicError:
+        return ""
+
+
+def _opencl_devices(opencl: Any) -> list[tuple[Any, Any]]:
+    try:
+        platforms = opencl.get_platforms()
+    except opencl.LogicError as exc:
+        if "PLATFORM_NOT_FOUND_KHR" in str(exc):
+            return []
+        raise
+    devices_out: list[tuple[Any, Any]] = []
+    for platform in platforms:
+        try:
+            devices = platform.get_devices()
+        except opencl.LogicError as exc:
+            if "DEVICE_NOT_FOUND" in str(exc):
+                continue
+            raise
+        for device in devices:
+            devices_out.append((platform, device))
+    return devices_out
 
 
 def select_device() -> tuple[Any, Any]:
     """The RX 6950 XT, by board name. Never the 1 CU integrated GPU."""
+    opencl = _require_opencl()
     found: list[tuple[Any, Any]] = []
-    for platform in cl.get_platforms():
-        for device in platform.get_devices():
-            board = board_name(device)
-            units = int(device.max_compute_units)
-            print(
-                f"seen board={board!r} name={device.name!r} compute_units={units}",
-                flush=True,
-            )
-            if board != REQUIRED_BOARD:
-                continue
-            if device.name == REFUSED_NAME or units < 2:
-                raise SystemExit("refusing the integrated GPU; no throughput was written")
-            found.append((platform, device))
+    for platform, device in _opencl_devices(opencl):
+        board = board_name(device)
+        units = int(device.max_compute_units)
+        print(
+            f"seen board={board!r} name={device.name!r} compute_units={units}",
+            flush=True,
+        )
+        if board != REQUIRED_BOARD:
+            continue
+        if device.name == REFUSED_NAME or units < 2:
+            raise SystemExit("refusing the integrated GPU; no throughput was written")
+        found.append((platform, device))
     if len(found) != 1:
         raise SystemExit(f"expected one device named {REQUIRED_BOARD!r}, found {len(found)}; no throughput was written")
     return found[0]
@@ -185,30 +225,35 @@ class AngularSpectrumStep:
     """One free-space angular-spectrum step: fft2, multiply by H, ifft2."""
 
     def __init__(self, context: Any, queue: Any, program: Any, field: np.ndarray, transfer: np.ndarray) -> None:
+        opencl = _require_opencl()
         if field.shape != transfer.shape or field.ndim != 2 or field.shape[0] != field.shape[1]:
             raise SystemExit("field and transfer function shapes differ; nothing was written")
         self.n = int(field.shape[0])
         self.queue = queue
         nbytes = self.n * self.n * np.dtype(np.complex64).itemsize
-        self.field = cl.Buffer(context, cl.mem_flags.READ_WRITE, nbytes)
-        self.tmp = cl.Buffer(context, cl.mem_flags.READ_WRITE, nbytes)
+        self.field = opencl.Buffer(context, opencl.mem_flags.READ_WRITE, nbytes)
+        self.tmp = opencl.Buffer(context, opencl.mem_flags.READ_WRITE, nbytes)
         host_h = np.ascontiguousarray(transfer, dtype=np.complex64)
-        self.transfer = cl.Buffer(context, cl.mem_flags.READ_ONLY | cl.mem_flags.COPY_HOST_PTR, hostbuf=host_h)
+        self.transfer = opencl.Buffer(
+            context, opencl.mem_flags.READ_ONLY | opencl.mem_flags.COPY_HOST_PTR, hostbuf=host_h
+        )
         # Keep one kernel object. Fetching program.fft_rows inside the loop builds a new one every call.
-        self.k_fft = cl.Kernel(program, "fft_rows")
-        self.k_transpose = cl.Kernel(program, "transpose")
-        self.k_mul = cl.Kernel(program, "mul")
-        self.k_scale = cl.Kernel(program, "scale")
+        self.k_fft = opencl.Kernel(program, "fft_rows")
+        self.k_transpose = opencl.Kernel(program, "transpose")
+        self.k_mul = opencl.Kernel(program, "mul")
+        self.k_scale = opencl.Kernel(program, "scale")
         self.upload(field)
 
     def upload(self, field: np.ndarray) -> None:
+        opencl = _require_opencl()
         host = np.ascontiguousarray(field, dtype=np.complex64)
-        cl.enqueue_copy(self.queue, self.field, host)
+        opencl.enqueue_copy(self.queue, self.field, host)
         self.queue.finish()
 
     def download(self) -> np.ndarray:
+        opencl = _require_opencl()
         out = np.empty((self.n, self.n), dtype=np.complex64)
-        cl.enqueue_copy(self.queue, out, self.field)
+        opencl.enqueue_copy(self.queue, out, self.field)
         self.queue.finish()
         return out
 
@@ -246,10 +291,11 @@ class AngularSpectrumStep:
 
 
 def build_program(context: Any, device: Any) -> Any:
-    program = cl.Program(context, KERNEL)
+    opencl = _require_opencl()
+    program = opencl.Program(context, KERNEL)
     try:
         program.build(devices=[device])
-    except cl.RuntimeError as exc:
+    except opencl.RuntimeError as exc:
         print(exc, flush=True)
         raise SystemExit("OpenCL kernel failed to build; no throughput was written") from exc
     return program
@@ -321,6 +367,7 @@ def measure(step: AngularSpectrumStep) -> dict[str, float | int]:
 
 
 def main() -> None:
+    opencl = _require_opencl()
     if jax.default_backend() != "cpu":
         raise SystemExit(f"JAX reference must run on CPU, got {jax.default_backend()}")
     platform, device = select_device()
@@ -336,8 +383,8 @@ def main() -> None:
     if 1 not in gaussian_cfg["zeta"] and 1.0 not in gaussian_cfg["zeta"]:
         raise SystemExit("published gaussian cases have no propagation at one Rayleigh range")
     z = float(rayleigh_range(w0, wavelength))
-    context = cl.Context(devices=[device])
-    queue = cl.CommandQueue(context, device=device, properties=cl.command_queue_properties.PROFILING_ENABLE)
+    context = opencl.Context(devices=[device])
+    queue = opencl.CommandQueue(context, device=device, properties=opencl.command_queue_properties.PROFILING_ENABLE)
     program = build_program(context, device)
 
     check_grid = Grid(CHECK_N, dx, wavelength)
@@ -416,7 +463,7 @@ def main() -> None:
             "This is not a CUDA or NVIDIA figure. This machine has no NVIDIA GPU. "
             "The integrated GPU was not used."
         ),
-        "pyopencl": cl.VERSION_TEXT if hasattr(cl, "VERSION_TEXT") else getattr(cl, "__version__", ""),
+        "pyopencl": opencl.VERSION_TEXT if hasattr(opencl, "VERSION_TEXT") else getattr(opencl, "__version__", ""),
         "jax": jax.__version__,
         "numpy": np.__version__,
         **rates,
