@@ -7,10 +7,14 @@ import json
 from pathlib import Path
 from typing import Any
 
+import jax
 import jax.numpy as jnp
 import numpy as np
+import pytest
 
 from optics import design
+from optics.grid import crop, embed
+from optics.propagate import transfer_function
 
 ROOT = Path(__file__).resolve().parents[1]
 SMALL: dict[str, Any] = {
@@ -59,32 +63,84 @@ def test_lens_phase_is_a_fixed_quadratic() -> None:
     assert np.allclose(phi[1], expected)
 
 
-def test_warm_start_results_reload() -> None:
-    """Reload the file the CPU run wrote. The test does not design a new mask."""
+def test_warm_start_results_match_recomputation() -> None:
+    """Recompute both targets from the saved settings and check them against results/warm_start.json."""
     saved: dict[str, Any] = json.loads((ROOT / "results" / "warm_start.json").read_text(encoding="utf-8"))
     cfg = json.loads((ROOT / "configs" / "full.json").read_text(encoding="utf-8"))["design"]
     assert saved["variant"] == "non-random focusing-lens starting phase"
     assert saved["method"] == "gerchberg-saxton"
-    assert saved["backend"] == "cpu"
-    assert saved["nvidia_gpu"] is False
+    assert saved["backend"] == "cpu:0"
+    assert saved["devices"] == ["cpu:0"]
+    assert "nvidia_gpu" not in saved
     assert saved["gpu_throughput_measured"] is False
-    assert "NVIDIA" in saved["hardware_note"]
     note = str(saved["hardware_note"]).lower()
+    assert "cpu" in note
     assert "gpu throughput" in note
+    assert "no nvidia gpu" not in note
     settings = saved["settings"]
     assert settings["n_mask"] == cfg["n_mask"]
     assert settings["z"] == cfg["z"]
     assert settings["dx"] == cfg["dx"]
     assert settings["wavelength"] == cfg["wavelength"]
     assert settings["iterations"] == cfg["iterations"]
+    assert settings["recheck_pad"] == cfg["recheck_pad"]
     scales = settings["focal_scales"]
     assert len(scales) in (2, 3)
     assert set(saved["targets"]) == set(cfg["targets"])
+
+    recompute_cfg: dict[str, Any] = {
+        "wavelength": settings["wavelength"],
+        "n_mask": settings["n_mask"],
+        "dx": settings["dx"],
+        "w_in": settings["w_in"],
+        "z": settings["z"],
+        "targets": cfg["targets"],
+        "recheck_pad": settings["recheck_pad"],
+    }
+    iters = int(settings["iterations"])
+    pad = int(settings["pad"])
+    recheck_pad = int(settings["recheck_pad"])
+
     for name, block in saved["targets"].items():
-        rms = block["rms"]
-        energy = block["window_energy"]
+        rms = np.asarray(block["rms"], dtype=np.float64)
+        energy = np.asarray(block["window_energy"], dtype=np.float64)
         assert len(rms) == len(energy) == len(scales), name
-        assert all(np.isfinite(v) and float(v) >= 0 for v in rms)
-        assert all(np.isfinite(v) and -1e-8 <= float(v) <= 1.0 + 1e-8 for v in energy)
-        assert block["rms_median"] == float(np.median(np.asarray(rms, dtype=np.float64)))
-        assert block["window_energy_median"] == float(np.median(np.asarray(energy, dtype=np.float64)))
+        assert np.all(np.isfinite(rms)) and np.all(rms >= 0)
+        assert np.all(np.isfinite(energy)) and np.all((energy >= -1e-8) & (energy <= 1.0 + 1e-8))
+        assert block["rms_median"] == float(np.median(rms))
+        assert block["window_energy_median"] == float(np.median(energy))
+
+        prob = design.make_problem(recompute_cfg, name, pad=pad)
+        focal = [float(settings["z"]) / float(scale) for scale in scales]
+        assert np.allclose(block["focal_lengths_m"], focal, rtol=0, atol=1e-12)
+        phi0 = design.lens_phases(prob.grid, focal)
+
+        def _run_gs(p: jax.Array, problem: design.Problem = prob) -> tuple[jax.Array, jax.Array, jax.Array]:
+            return design.run_gs(p, problem, iters)
+
+        phi, _, _ = jax.jit(_run_gs)(phi0)
+        fresh = design.intensity(phi, prob)
+        fresh_eta, fresh_rms = design.metrics(fresh, jnp.asarray(prob.target), jnp.asarray(prob.signal))
+        fresh_energy = design.window_energy(fresh, jnp.asarray(prob.signal))
+        fresh_rms_np = np.asarray(fresh_rms, dtype=np.float64)
+        fresh_energy_np = np.asarray(fresh_energy, dtype=np.float64)
+        assert np.allclose(fresh_eta, fresh_energy, rtol=0, atol=1e-12)
+        assert np.allclose(rms, fresh_rms_np, rtol=1e-6, atol=1e-8), name
+        assert np.allclose(energy, fresh_energy_np, rtol=1e-6, atol=1e-8), name
+
+        big = design.make_problem(recompute_cfg, name, pad=recheck_pad)
+        phi_big = embed(crop(phi, prob.n_mask), big.grid.n)
+        h_big = transfer_function(big.grid, big.z, "asm")
+        big_eta, big_rms = design.metrics(
+            design.intensity(phi_big, big, h_big), jnp.asarray(big.target), jnp.asarray(big.signal)
+        )
+        big_rms_np = np.asarray(big_rms, dtype=np.float64)
+        big_energy_np = np.asarray(big_eta, dtype=np.float64)
+        assert np.allclose(block["recheck_rms"], big_rms_np, rtol=1e-6, atol=1e-8), name
+        assert np.allclose(block["recheck_window_energy"], big_energy_np, rtol=1e-6, atol=1e-8), name
+        expected_eta_change = float(np.max(np.abs(big_energy_np - fresh_energy_np)))
+        expected_rms_change = float(np.max(np.abs(big_rms_np / fresh_rms_np - 1.0)))
+        assert block["recheck_max_abs_window_energy_change"] == pytest.approx(expected_eta_change, rel=1e-4, abs=1e-8)
+        assert block["recheck_max_rel_rms_change"] == pytest.approx(expected_rms_change, rel=1e-4, abs=1e-8)
+        assert block["recheck_max_abs_window_energy_change"] < 1e-3
+        assert block["recheck_max_rel_rms_change"] < 0.01

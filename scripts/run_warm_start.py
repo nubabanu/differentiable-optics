@@ -3,9 +3,9 @@
 
 """Gerchberg-Saxton from a focusing-lens phase, on the published mask and distance.
 
-Three focal curvatures stand in for the ten random seeds of the published sweep. The final RMS error and
-the signal-window energy are written to results/warm_start.json. The run forces the CPU backend: this
-machine has no NVIDIA GPU, and GPU throughput is not measured.
+Three focal curvatures stand in for the ten random seeds of the published sweep. The final RMS error,
+signal-window energy, and wider-grid wrap-around check are written to results/warm_start.json. The run
+forces the CPU backend (cpu:0); GPU throughput is not measured.
 """
 
 import json
@@ -22,9 +22,21 @@ import jax.numpy as jnp
 import numpy as np
 
 from optics import design
+from optics.grid import crop, embed
+from optics.propagate import transfer_function
 
 # f = z / scale. scale 1 focuses on the target plane; 1/2 focuses at twice that distance; 3/2 focuses closer.
 FOCAL_SCALES = (0.5, 1.0, 1.5)
+
+
+def recheck(phi: jax.Array, cfg: dict[str, Any], target_name: str, prob: design.Problem) -> tuple[jax.Array, jax.Array]:
+    """The final masks on a grid padded by cfg['recheck_pad'] instead of 2: does wrap-around change anything?"""
+    big = design.make_problem(cfg, target_name, pad=int(cfg["recheck_pad"]))
+    mask_phase = crop(phi, prob.n_mask)
+    phi_big = embed(mask_phase, big.grid.n)
+    h = transfer_function(big.grid, big.z, "asm")
+    i = design.intensity(phi_big, big, h)
+    return design.metrics(i, jnp.asarray(big.target), jnp.asarray(big.signal))
 
 
 def _median(values: list[float]) -> float:
@@ -63,7 +75,17 @@ def run_target(cfg: dict[str, Any], name: str) -> dict[str, Any]:
         raise RuntimeError(f"{name}: fresh RMS does not match the scan; nothing was written")
     rms = _as_floats(err_f, f"{name} RMS")
     window = _as_floats(energy, f"{name} window energy")
-    print(f"{name}: rms {rms}, window_energy {window}", flush=True)
+    e_big, r_big = recheck(phi, cfg, name, prob)
+    recheck_rms = _as_floats(r_big, f"{name} recheck RMS")
+    recheck_window = _as_floats(e_big, f"{name} recheck window energy")
+    max_abs_eta_change = float(np.max(np.abs(np.asarray(recheck_window) - np.asarray(window))))
+    max_rel_rms_change = float(np.max(np.abs(np.asarray(recheck_rms) / np.asarray(rms) - 1.0)))
+    print(
+        f"{name}: rms {rms}, window_energy {window}, "
+        f"recheck_max_abs_window_energy_change {max_abs_eta_change:.3e}, "
+        f"recheck_max_rel_rms_change {max_rel_rms_change:.3e}",
+        flush=True,
+    )
     if any(v < -1e-8 or v > 1.0 + 1e-8 for v in window):
         raise RuntimeError(f"{name}: window energy outside [0, 1]; nothing was written")
     return {
@@ -72,6 +94,10 @@ def run_target(cfg: dict[str, Any], name: str) -> dict[str, Any]:
         "window_energy": window,
         "rms_median": _median(rms),
         "window_energy_median": _median(window),
+        "recheck_rms": recheck_rms,
+        "recheck_window_energy": recheck_window,
+        "recheck_max_abs_window_energy_change": max_abs_eta_change,
+        "recheck_max_rel_rms_change": max_rel_rms_change,
         "cpu_seconds": cpu_seconds,
         "cpu_seconds_includes_compilation": True,
     }
@@ -81,6 +107,8 @@ def main() -> None:
     if jax.default_backend() != "cpu":
         raise SystemExit(f"expected the CPU backend, got {jax.default_backend()}")
     devices = [str(device) for device in jax.devices()]
+    if not devices:
+        raise SystemExit("no JAX CPU device found")
     if any("cuda" in device.lower() or "gpu" in device.lower() for device in devices):
         raise SystemExit(f"refusing to record a GPU run: {devices}")
     cfg = json.loads(Path("configs/full.json").read_text(encoding="utf-8"))["design"]
@@ -88,11 +116,13 @@ def main() -> None:
     out = {
         "variant": "non-random focusing-lens starting phase",
         "method": "gerchberg-saxton",
-        "backend": jax.default_backend(),
+        "backend": devices[0],
         "devices": devices,
-        "nvidia_gpu": False,
         "gpu_throughput_measured": False,
-        "hardware_note": "This machine has no NVIDIA GPU. GPU throughput was not measured.",
+        "hardware_note": (
+            f"Run forced JAX_PLATFORMS=cpu and executed on the CPU backend ({devices[0]}). "
+            "GPU throughput was not measured."
+        ),
         "jax": jax.__version__,
         "machine": platform.machine(),
         "cpu_count": os.cpu_count(),
@@ -105,6 +135,7 @@ def main() -> None:
             "z": cfg["z"],
             "iterations": cfg["iterations"],
             "pad": 2,
+            "recheck_pad": int(cfg["recheck_pad"]),
             "focal_scales": list(FOCAL_SCALES),
             "phase": "phi = -k r^2 / (2 f) with f = z / scale",
         },

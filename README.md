@@ -235,8 +235,8 @@ methods use the same propagator, the same targets and the same random starting p
 - Scalar, monochromatic waves only. No polarisation, so nothing here holds for features so small that the
   vector nature of light matters.
 - The medium case is paraxial: one smooth graded-index profile, no reflections, no absorption.
-- CPU only. I did not measure GPU throughput or memory, and nothing is sharded across devices. This machine
-  has no NVIDIA GPU. The batch of design starts is one jax.vmap on one device.
+- CPU only. I did not measure GPU throughput or memory, and nothing is sharded across devices. The batch of
+  design starts is one jax.vmap on one device.
 - The design comparison is one setup: one mask size, one distance, two targets, plain Gerchberg-Saxton from
   random phases. Gerchberg-Saxton from a non-random focusing-lens phase, three fixed curvatures on that same
   mask and distance, was run; the RMS error and the window energy are in `results/warm_start.json`. A weighted
