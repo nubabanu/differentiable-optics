@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 Zuhal Karadavut
 
 """Scalar wave propagation in JAX: angular spectrum, Fresnel, split-step, and phase-mask design.
