@@ -20,6 +20,10 @@ The closed-form ABCD Gaussian beam (`optics/beams.py`) is an exact solution of t
 
 Phase-mask design faces two competing objectives: putting high power inside the target support (`eta`) and matching the target intensity profile evenly inside that support (`err`). `optics/design.py` defines `err` around the least-squares scale factor `c = <I, T> / <T, T>` normalized by the mean scaled target over the signal mask (`T >= 0.01 max(T)`), making shape error invariant to overall efficiency. Gradient optimization minimizes `err^2 + (1 - eta)` with Adam (`jax.vmap(jax.value_and_grad(...))` compiled inside `jax.lax.scan`), with the learning rate selected on a held-out tuning seed separate from the reported evaluation seeds. Rejected: unnormalized MSE `(I - T)^2` over the full plane, which conflates background speckle outside the target with uniformity inside it, or tuning Adam's learning rate on the test seeds.
 
+### Focusing-lens start, measured apart from the published sweep
+
+The published comparison starts both methods from uniform random phases. `scripts/run_warm_start.py` instead starts Gerchberg-Saxton from the thin-lens phase `phi = -k r^2 / (2 f)` with `f = z / scale` and scales 1/2, 1 and 3/2, so the focal lengths are twice the target distance, the target distance, and two thirds of it. It uses the mask size, pixel pitch and distance already in `configs/full.json`, both published targets, and the same iteration count, but only those three starts. The final masks are rechecked on the wider `recheck_pad` grid (matching `scripts/run_design.py`), and the final RMS error, signal-window energy, and wider-grid differences are written to `results/warm_start.json` by that script. The process forces `JAX_PLATFORMS=cpu` and refuses a CUDA or GPU device. Rejected: a weighted target in the same change, repeating the ten random seeds, and any GPU timing. GPU throughput was not measured.
+
 ## Checks and CI
 
 ### pre-commit runs the checks

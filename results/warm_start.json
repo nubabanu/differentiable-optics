@@ -1,0 +1,98 @@
+{
+ "variant": "non-random focusing-lens starting phase",
+ "method": "gerchberg-saxton",
+ "backend": "cpu:0",
+ "devices": [
+  "cpu:0"
+ ],
+ "gpu_throughput_measured": false,
+ "hardware_note": "Run forced JAX_PLATFORMS=cpu and executed on the CPU backend (cpu:0). GPU throughput was not measured.",
+ "jax": "0.12.1",
+ "machine": "AMD64",
+ "cpu_count": 16,
+ "config": "configs/full.json",
+ "settings": {
+  "wavelength": 6.33e-07,
+  "n_mask": 128,
+  "dx": 1e-05,
+  "w_in": 0.0003,
+  "z": 0.015,
+  "iterations": 400,
+  "pad": 2,
+  "recheck_pad": 4,
+  "focal_scales": [
+   0.5,
+   1.0,
+   1.5
+  ],
+  "phase": "phi = -k r^2 / (2 f) with f = z / scale"
+ },
+ "targets": {
+  "top-hat": {
+   "focal_lengths_m": [
+    0.03,
+    0.015,
+    0.01
+   ],
+   "rms": [
+    0.23512958116065383,
+    0.1891315080652361,
+    0.21118613388289925
+   ],
+   "window_energy": [
+    0.9764609651024049,
+    0.9489233092252304,
+    0.971725853907282
+   ],
+   "rms_median": 0.21118613388289925,
+   "window_energy_median": 0.971725853907282,
+   "recheck_rms": [
+    0.23505152217735878,
+    0.18921501995251777,
+    0.21112409310318817
+   ],
+   "recheck_window_energy": [
+    0.976513121007492,
+    0.949067668233329,
+    0.9718881487605154
+   ],
+   "recheck_max_abs_window_energy_change": 0.00016229485323349113,
+   "recheck_max_rel_rms_change": 0.00044155459942119,
+   "cpu_seconds": 6.803191599989077,
+   "cpu_seconds_includes_compilation": true
+  },
+  "two-spots": {
+   "focal_lengths_m": [
+    0.03,
+    0.015,
+    0.01
+   ],
+   "rms": [
+    0.1197804504115439,
+    0.20354154145737455,
+    0.18997524671222824
+   ],
+   "window_energy": [
+    0.9771055710567088,
+    0.9558985212255373,
+    0.9488687621571945
+   ],
+   "rms_median": 0.18997524671222824,
+   "window_energy_median": 0.9558985212255373,
+   "recheck_rms": [
+    0.11974685058742505,
+    0.20337804905894036,
+    0.18964215041739
+   ],
+   "recheck_window_energy": [
+    0.9771102426151761,
+    0.9560282675454994,
+    0.9489218316517793
+   ],
+   "recheck_max_abs_window_energy_change": 0.0001297463199620985,
+   "recheck_max_rel_rms_change": 0.0017533668233251642,
+   "cpu_seconds": 5.165717199997744,
+   "cpu_seconds_includes_compilation": true
+  }
+ }
+}
