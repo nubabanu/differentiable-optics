@@ -196,6 +196,8 @@ Mask 128 x 128 pixels of 10 µm, Gaussian input of radius 300 µm, λ = 633 nm, 
 | two-spots | gradient (Adam, rate 1) | 93.4 % [92.3 %, 94.4 %] | 0.0884 [0.0764, 0.101] | 14.1 % | 0.23 | 3.18 |
 
 The Adam rate was chosen per target from 0.01, 0.03, 0.1, 0.3, 1, 3 on one extra start that is not among the 10. Run on my PC's CPU (16 threads), all starts as one batch with jax.vmap; ms per iteration is per start. Re-run on a grid padded four times instead of twice, the final masks change the efficiency by at most 1.76e-4 of the input power and the RMS error by at most 0.410 % of itself, so nothing depends on light wrapped around the grid.
+
+Scoring the same final masks with efficiency alone (dropping the RMS term) reverses who wins: Gerchberg-Saxton has the higher efficiency on 10 of 10 top-hat starts and 10 of 10 two-spot starts, while the published loss is lower for gradient descent on 10 of 10 top-hat starts and 9 of 10 two-spot starts.
 <!-- results:end -->
 
 ## How to run
@@ -239,6 +241,8 @@ methods use the same propagator, the same targets and the same random starting p
   did not run them. This is not a verdict on phase retrieval in general.
 - Gradient descent optimises the two reported metrics directly and Gerchberg-Saxton does not, so the
   comparison favours gradient descent on the RMS error by construction. I fixed the loss weights once, before
-  the run. Other weights would move the trade-off.
+  the run. On the committed starts, dropping the RMS term reverses the winner; the counts under efficiency
+  alone and under the published loss are generated in the Mask design section above and checked in
+  `tests/test_design.py`. No new mask was designed for that check. Other weights would move the trade-off.
 - The mask is ideal, with phase-only pixels and no crosstalk, quantisation, aberrations or noise.
 - Timings come from one PC and are a rough guide only.

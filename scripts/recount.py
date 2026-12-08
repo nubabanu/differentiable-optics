@@ -25,7 +25,8 @@ def hand_written(readme: str) -> str:
         head = top + "\n" + bottom
     text = head + "\n" + tail
     text = re.sub(r"```.*?```", "", text, flags=re.S)
-    return re.sub(r"`[^`]*`", "", text)
+    text = re.sub(r"`[^`]*`", "", text)
+    return re.sub(r"https?://\S+", "", text)
 
 
 def main() -> None:

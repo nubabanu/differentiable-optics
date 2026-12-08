@@ -14,7 +14,7 @@ the mask aperture is not wrapped back into the target plane as long as z <= z_cr
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import jax
 import jax.numpy as jnp
@@ -86,9 +86,18 @@ def metrics(
     return eta, rms / mean
 
 
+def metric_loss(err: Any, eta: Any) -> Any:
+    """Loss fixed before the published run: RMS error squared, plus the light outside the target.
+
+    Efficiency alone is the same expression with the RMS term removed. On the committed starts
+    that change of weight reverses who wins.
+    """
+    return err**2 + (1 - eta)
+
+
 def design_loss(phi: jax.Array, prob: Problem, h: jax.Array) -> jax.Array:
     eta, err = metrics(intensity(phi, prob, h), prob.target, prob.signal)
-    return err**2 + (1 - eta)
+    return cast(jax.Array, metric_loss(err, eta))
 
 
 def run_gs(phi0: jax.Array, prob: Problem, iters: int) -> tuple[jax.Array, jax.Array, jax.Array]:
@@ -129,7 +138,7 @@ def run_adam(
 
     def loss(p: jax.Array) -> tuple[jax.Array, tuple[jax.Array, jax.Array]]:
         eta, err = metrics(jnp.abs(apply_tf(amp_in * jnp.exp(1j * p), h)) ** 2, target, signal)
-        return err**2 + (1 - eta), (eta, err)
+        return metric_loss(err, eta), (eta, err)
 
     value_and_grad = jax.vmap(jax.value_and_grad(loss, has_aux=True))
 

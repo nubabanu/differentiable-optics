@@ -345,6 +345,25 @@ def render(v: dict[str, Any], d: dict[str, Any], cfg: dict[str, Any]) -> str:
         f"{pct(max(t[m]['recheck_max_rel_err_change'] for t in d['targets'].values() for m in ('gs', 'adam')))} of "
         f"itself, so nothing depends on light wrapped around the grid."
     )
+
+    def published_loss_wins(target: dict[str, Any]) -> int:
+        gs_loss = np.asarray(target["gs"]["final_err"]) ** 2 + (1 - np.asarray(target["gs"]["final_eta"]))
+        adam_loss = np.asarray(target["adam"]["final_err"]) ** 2 + (1 - np.asarray(target["adam"]["final_eta"]))
+        return int(np.sum(adam_loss < gs_loss))
+
+    gs_eta_wins = {
+        name: int(np.sum(np.asarray(t["gs"]["final_eta"]) > np.asarray(t["adam"]["final_eta"])))
+        for name, t in d["targets"].items()
+    }
+    n_ts = ts["paired"]["eta"]["of"]
+    w("")
+    w(
+        f"Scoring the same final masks with efficiency alone (dropping the RMS term) reverses who wins: "
+        f"Gerchberg-Saxton has the higher efficiency on {gs_eta_wins['top-hat']} of {n_s} top-hat starts and "
+        f"{gs_eta_wins['two-spots']} of {n_ts} two-spot starts, while the published loss is lower for gradient "
+        f"descent on {published_loss_wins(th)} of {n_s} top-hat starts and {published_loss_wins(ts)} of {n_ts} "
+        f"two-spot starts."
+    )
     return "\n".join(out)
 
 
